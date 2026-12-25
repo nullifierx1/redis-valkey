@@ -1,6 +1,7 @@
 #pragma once
 
 #include <commands/command_interface.hpp>
+#include <commands/query_interface.hpp>
 #include <commands/detail/number_parser.hpp>
 #include <database/database.hpp>
 
@@ -50,7 +51,11 @@ public:
             return Result::Error("wrong number of arguments");
         }
 
-        return database.Lpush(args[0], args.subspan(1));
+        const auto values = args.subspan(1);
+        return database.UpdateValue<ListValue>(args[0], values, [values](ListValue& list) {
+            for (const auto& value : values) list.data.push_front(value);
+            return Result::Integer(static_cast<int64_t>(list.data.size()));
+        });
     }
 };
 
@@ -68,25 +73,34 @@ public:
             return Result::Error("wrong number of arguments");
         }
 
-        return database.Rpush(args[0], args.subspan(1));
+        const auto values = args.subspan(1);
+        return database.UpdateValue<ListValue>(args[0], values, [values](ListValue& list) {
+            for (const auto& value : values) list.data.push_back(value);
+            return Result::Integer(static_cast<int64_t>(list.data.size()));
+        });
     }
 };
 
-class LLenCommand final : public ICommand {
+class LLenQuery final : public IQuery {
 public:
     std::string_view Name() const noexcept override {
         return "LLEN";
     }
 
     Result Execute(
-        DataBase& database,
+        const DataBase& database,
         std::span<const std::string> args) const override
     {
         if (args.size() != 1) {
             return Result::Error("wrong number of arguments");
         }
 
-        return database.Llen(args[0]);
+        const auto* value = database.ReadValue(args[0]);
+        if (value == nullptr) return Result::Integer(0);
+
+        const auto* list = std::get_if<ListValue>(value);
+        if (list == nullptr) return Result::Error("wrong type");
+        return Result::Integer(static_cast<int64_t>(list->data.size()));
     }
 };
 

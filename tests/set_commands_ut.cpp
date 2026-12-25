@@ -203,7 +203,7 @@ TEST(SetCommands, SmoveWrongTypeDestinationDoesNotRemoveSourceMember) {
 TEST(SetCommands, SetOperationsRejectListValues) {
     DataBase db;
 
-    ExpectInteger(db.Rpush("list", Args({"x"})), 1);
+    ExpectInteger(PushList<RPushCommand>(db, "list", Args({"x"})), 1);
     ExpectError(db.Sadd("list", Args({"y"})), "wrong type");
     ExpectError(db.Smembers("list"), "wrong type");
     ExpectError(db.Scard("list"), "wrong type");

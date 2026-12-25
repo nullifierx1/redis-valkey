@@ -9,7 +9,7 @@
 TEST(CommonCommands, TypeReportsStoredValueKindsAndNone) {
     DataBase db;
     ExpectDone(db.Set("plain", "value"));
-    ExpectInteger(db.Rpush("list", Args({"a"})), 1);
+    ExpectInteger(PushList<RPushCommand>(db, "list", Args({"a"})), 1);
     ExpectInteger(db.Sadd("set", Args({"a"})), 1);
     ExpectInteger(db.Geoadd("geo", Args({"13.361389", "38.115556", "Palermo"})), 1);
 
@@ -142,7 +142,7 @@ TEST(CommonCommands, FlushDbRemovesAllTypes) {
     DataBase db;
 
     ExpectDone(db.Set("string", "value"));
-    ExpectInteger(db.Rpush("list", Args({"x"})), 1);
+    ExpectInteger(PushList<RPushCommand>(db, "list", Args({"x"})), 1);
     ExpectInteger(db.Sadd("set", Args({"x"})), 1);
     ExpectInteger(db.Geoadd("geo", Args({"10", "10", "p"})), 1);
 
@@ -174,7 +174,7 @@ TEST(CommonCommands, MemoryUsageWorksForAllTypes) {
     DataBase db;
 
     ExpectDone(db.Set("string", "value"));
-    ExpectInteger(db.Rpush("list", Args({"x"})), 1);
+    ExpectInteger(PushList<RPushCommand>(db, "list", Args({"x"})), 1);
     ExpectInteger(db.Sadd("set", Args({"x"})), 1);
     ExpectInteger(db.Geoadd("geo", Args({"10", "10", "p"})), 1);
 
@@ -195,9 +195,9 @@ TEST(CommonCommands, MemoryUsageReturnsNilAfterDelete) {
 TEST(CommonCommands, MemoryUsageGrowsForListSetAndGeo) {
     DataBase db;
 
-    ExpectInteger(db.Rpush("list", Args({"a"})), 1);
+    ExpectInteger(PushList<RPushCommand>(db, "list", Args({"a"})), 1);
     const int64_t list_small = GetInteger(db.MemoryUsage("list"));
-    ExpectInteger(db.Rpush("list", Args({"bbbbbbbbbbbbbbbbbbbb"})), 2);
+    ExpectInteger(PushList<RPushCommand>(db, "list", Args({"bbbbbbbbbbbbbbbbbbbb"})), 2);
     EXPECT_GT(GetInteger(db.MemoryUsage("list")), list_small);
 
     ExpectInteger(db.Sadd("set", Args({"a"})), 1);
@@ -245,7 +245,7 @@ TEST(CommonCommands, MaxMemoryRejectsListPushAndKeepsMissingKeyMissing) {
 
     ExpectDone(db.ConfigSetMaxMemory(1));
     ExpectError(
-        db.Rpush("list", Args({"value"})),
+        PushList<RPushCommand>(db, "list", Args({"value"})),
         "OOM command not allowed when used memory > 'maxmemory'"
     );
     ExpectString(db.Type("list"), "none");
@@ -349,7 +349,7 @@ TEST(KeyStateEquivalenceClasses, TypeExistsAndMemoryUsageDistinguishMissingAndSt
     ExpectNil(db.MemoryUsage("missing"));
 
     ExpectDone(db.Set("string", "value"));
-    ExpectInteger(db.Rpush("list", Args({"value"})), 1);
+    ExpectInteger(PushList<RPushCommand>(db, "list", Args({"value"})), 1);
     ExpectInteger(db.Sadd("set", Args({"value"})), 1);
     ExpectInteger(db.Geoadd("geo", Args({"10", "20", "point"})), 1);
 

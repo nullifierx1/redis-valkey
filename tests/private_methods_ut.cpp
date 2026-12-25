@@ -425,8 +425,8 @@ TEST(DataBasePrivate, PopManyValuesRemovesOnlyRequestedCount) {
 
 TEST(DataBasePrivate, EraseListIfEmptyRemovesOnlyEmptyLists) {
     DataBaseTestAccess db;
-    ExpectInteger(db.Rpush("nonempty", Args({"x"})), 1);
-    ExpectInteger(db.Rpush("empty", Args({"x"})), 1);
+    ExpectInteger(PushList<RPushCommand>(db, "nonempty", Args({"x"})), 1);
+    ExpectInteger(PushList<RPushCommand>(db, "empty", Args({"x"})), 1);
 
     auto* nonempty = std::get_if<ListValue>(&db.data_.find("nonempty")->second.value);
     auto* empty = std::get_if<ListValue>(&db.data_.find("empty")->second.value);

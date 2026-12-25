@@ -14,56 +14,6 @@
 #include <cstddef>
 #include <vector>
 
-Result DataBase::Lpush(
-    const std::string& key,
-    std::span<const std::string> values)
-{
-    RedisItem* item = FindItem(key);
-    if (item != nullptr && std::get_if<ListValue>(&item->value) == nullptr) {
-        return WrongTypeError();
-    }
-
-    if (PossibleToAdd(ValuesMemoryUsage(values))) return OomError();
-
-    ListValue* list = GetOrCreateValue<ListValue>(key);
-    for (const std::string& value : values) {
-        list->data.push_front(value);
-    }
-
-    return Result::Integer(static_cast<int64_t>(list->data.size()));
-}
-
-Result DataBase::Rpush(
-    const std::string& key,
-    std::span<const std::string> values)
-{
-    RedisItem* item = FindItem(key);
-    if (item != nullptr && std::get_if<ListValue>(&item->value) == nullptr) {
-        return WrongTypeError();
-    }
-
-    if (PossibleToAdd(ValuesMemoryUsage(values))) return OomError();
-
-    ListValue* list = GetOrCreateValue<ListValue>(key);
-    for (const std::string& value : values) {
-        list->data.push_back(value);
-    }
-
-    return Result::Integer(static_cast<int64_t>(list->data.size()));
-}
-
-Result DataBase::Llen(const std::string& key) const {
-    const RedisItem* item = FindItem(key);
-    if (item == nullptr) return Result::Integer(0);
-
-    const auto* list = std::get_if<ListValue>(&item->value);
-    if (list == nullptr) {
-        return WrongTypeError();
-    }
-
-    return Result::Integer(static_cast<int64_t>(list->data.size()));
-}
-
 Result DataBase::Lindex(const std::string& key, int64_t index) const {
     const RedisItem* item = FindItem(key);
     if (item == nullptr) return Result::Nil();

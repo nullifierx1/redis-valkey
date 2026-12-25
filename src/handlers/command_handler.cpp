@@ -38,7 +38,7 @@ CommandHandler::CommandHandler() {
     /* list commands */
     Add(std::make_unique<LPushCommand>());
     Add(std::make_unique<RPushCommand>());
-    Add(std::make_unique<LLenCommand>());
+    Add(std::make_unique<LLenQuery>());
     Add(std::make_unique<LIndexCommand>());
     Add(std::make_unique<LSetCommand>());
     Add(std::make_unique<LPopCommand>());
@@ -83,12 +83,9 @@ Result CommandHandler::Execute(
         command.tokens.size() - lookup.args_start
     );
 
-    return lookup.command->Execute(database, args);
-}
-
-void CommandHandler::Add(std::unique_ptr<ICommand> command) {
-    std::string command_name = ToUpper(command->Name());
-    commands_[std::move(command_name)] = std::move(command);
+    return std::visit([&](const auto& operation) {
+        return operation->Execute(database, args);
+    }, *lookup.command);
 }
 
 CommandHandler::CommandLookup CommandHandler::FindCommand(
@@ -98,7 +95,7 @@ CommandHandler::CommandLookup CommandHandler::FindCommand(
         std::string two_word = ToUpper(tokens[0]) + " " + ToUpper(tokens[1]);
         auto target = commands_.find(two_word);
         if (target != commands_.end()) {
-            return {target->second.get(), 2};
+            return {&target->second, 2};
         }
     }
 
@@ -106,7 +103,7 @@ CommandHandler::CommandLookup CommandHandler::FindCommand(
     auto target = commands_.find(one_word);
     if (target == commands_.end()) return {};
 
-    return {target->second.get(), 1};
+    return {&target->second, 1};
 }
 
 std::string CommandHandler::ToUpper(std::string_view value) {

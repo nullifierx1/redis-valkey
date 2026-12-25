@@ -15,6 +15,12 @@
 #include <algorithm>
 #include <span>
 
+const Value* DataBase::ReadValue(const std::string& key) const {
+    const auto it = data_.find(key);
+    if (it == data_.end() || IsExpired(it->second)) return nullptr;
+    return &it->second.value;
+}
+
 const RedisItem* DataBase::FindItem(const std::string& key) const {
     auto it = data_.find(key);
     if (it == data_.end()) {

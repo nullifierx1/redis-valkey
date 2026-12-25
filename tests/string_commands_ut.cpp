@@ -71,7 +71,7 @@ TEST(StringCommands, ExpireWithZeroSecondsDeletesStringImmediately) {
 TEST(StringCommands, GetRejectsListSetAndGeoValues) {
     DataBase db;
 
-    ExpectInteger(db.Rpush("list", Args({"x"})), 1);
+    ExpectInteger(PushList<RPushCommand>(db, "list", Args({"x"})), 1);
     ExpectInteger(db.Sadd("set", Args({"x"})), 1);
     ExpectInteger(db.Geoadd("geo", Args({"10", "10", "p"})), 1);
 
@@ -83,7 +83,7 @@ TEST(StringCommands, GetRejectsListSetAndGeoValues) {
 TEST(StringCommands, StrlenRejectsListSetAndGeoValues) {
     DataBase db;
 
-    ExpectInteger(db.Rpush("list", Args({"x"})), 1);
+    ExpectInteger(PushList<RPushCommand>(db, "list", Args({"x"})), 1);
     ExpectInteger(db.Sadd("set", Args({"x"})), 1);
     ExpectInteger(db.Geoadd("geo", Args({"10", "10", "p"})), 1);
 
@@ -95,7 +95,7 @@ TEST(StringCommands, StrlenRejectsListSetAndGeoValues) {
 TEST(StringCommands, AppendRejectsListSetAndGeoValues) {
     DataBase db;
 
-    ExpectInteger(db.Rpush("list", Args({"x"})), 1);
+    ExpectInteger(PushList<RPushCommand>(db, "list", Args({"x"})), 1);
     ExpectInteger(db.Sadd("set", Args({"x"})), 1);
     ExpectInteger(db.Geoadd("geo", Args({"10", "10", "p"})), 1);
 
@@ -107,7 +107,7 @@ TEST(StringCommands, AppendRejectsListSetAndGeoValues) {
 TEST(StringCommands, AppendWrongTypeWinsOverMaxMemoryLimit) {
     DataBase db;
 
-    ExpectInteger(db.Rpush("list", Args({"x"})), 1);
+    ExpectInteger(PushList<RPushCommand>(db, "list", Args({"x"})), 1);
     ExpectDone(db.ConfigSetMaxMemory(1));
 
     ExpectError(db.Append("list", "y"), "wrong type");
@@ -117,7 +117,7 @@ TEST(StringCommands, AppendWrongTypeWinsOverMaxMemoryLimit) {
 TEST(StringCommands, SetOverwritesListSetAndGeoValues) {
     DataBase db;
 
-    ExpectInteger(db.Rpush("list", Args({"x"})), 1);
+    ExpectInteger(PushList<RPushCommand>(db, "list", Args({"x"})), 1);
     ExpectInteger(db.Sadd("set", Args({"x"})), 1);
     ExpectInteger(db.Geoadd("geo", Args({"10", "10", "p"})), 1);
 
@@ -169,7 +169,7 @@ TEST(StringCommands, ExpireCanBeResetToLongerTtl) {
 TEST(StringCommands, ExpireWorksForNonStringTypesToo) {
     DataBase db;
 
-    ExpectInteger(db.Rpush("list", Args({"x"})), 1);
+    ExpectInteger(PushList<RPushCommand>(db, "list", Args({"x"})), 1);
     ExpectInteger(db.Sadd("set", Args({"x"})), 1);
     ExpectInteger(db.Geoadd("geo", Args({"10", "10", "p"})), 1);
 

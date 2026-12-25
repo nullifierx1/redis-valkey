@@ -11,6 +11,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <utility>
+#include <concepts>
+#include <functional>
 
 class DataBase {
 public:
@@ -34,9 +36,6 @@ public:
     Result ConfigGetMaxMemory() const;
 
     /* list methods */
-    Result Lpush(const std::string& key, std::span<const std::string> values);
-    Result Rpush(const std::string& key, std::span<const std::string> values);
-    Result Llen(const std::string& key) const;
     Result Lindex(const std::string& key, int64_t index) const;
     Result Lset(const std::string& key, int64_t index, std::string value);
     Result Lpop(const std::string& key, std::optional<size_t> count);
@@ -74,6 +73,34 @@ public:
 
     /* other methods */
     void SetMaxMemory(size_t bytes);
+
+    [[nodiscard]] const Value* ReadValue(const std::string& key) const;
+
+    using WriteObserver = std::function<void(const std::string&)>;
+    void AddWriteObserver(WriteObserver observer) {
+        write_observers_.push_back(std::move(observer));
+    }
+
+    template <typename T, typename Update>
+        requires std::constructible_from<Value, T> &&
+                 std::invocable<Update&, T&> &&
+                 std::same_as<std::invoke_result_t<Update&, T&>, Result>
+    [[nodiscard]] Result UpdateValue(
+        const std::string& key,
+        std::span<const std::string> additional_values,
+        Update update
+    ) {
+        const auto* existing = ReadValue(key);
+        if (existing != nullptr && !std::holds_alternative<T>(*existing)) {
+            return WrongTypeError();
+        }
+        if (PossibleToAdd(ValuesMemoryUsage(additional_values))) return OomError();
+
+        const auto observers = write_observers_;
+        auto result = update(*GetOrCreateValue<T>(key));
+        for (const auto& observer : observers) observer(key);
+        return result;
+    }
 
 private:
     friend class DataBaseTestAccess;
@@ -124,4 +151,5 @@ private:
 
     mutable std::unordered_map<std::string, RedisItem> data_;
     size_t max_memory_ = 0;
+    std::vector<WriteObserver> write_observers_;
 };
