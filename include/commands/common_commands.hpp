@@ -59,16 +59,16 @@ inline std::optional<size_t> ParseMemorySize(const std::string& text) {
 
 } // namespace common_detail
 
-// Bounds assume average hash lookup and bounded key/member comparisons.
-// D: database keys, N: elements across involved values, K: arguments or returned elements.
-// M: geo matches, B: bytes copied or parsed, P: optional full memory-budget scan.
-
 struct ExistsQuery {
     const DataBase& database;
     std::span<const std::string> keys;
 };
 
-// Complexity: O(K).
+/**
+ * @brief Count the existing keys among the arguments.
+ * @par Complexity
+ * O(N), where N is the number of keys passed.
+ */
 class ExistsHandler {
 public:
     static constexpr std::string_view kName = "EXISTS";
@@ -85,7 +85,11 @@ struct TypeQuery {
     std::string key;
 };
 
-// Complexity: O(1).
+/**
+ * @brief Report the stored value type.
+ * @par Complexity
+ * O(1).
+ */
 class TypeHandler {
 public:
     static constexpr std::string_view kName = "TYPE";
@@ -102,7 +106,11 @@ struct DelCommand {
     std::span<const std::string> keys;
 };
 
-// Complexity: O(K + N) including destruction of removed values.
+/**
+ * @brief Remove the given keys and return how many existed.
+ * @par Complexity
+ * O(N) for N keys, plus destruction of their values.
+ */
 class DelHandler {
 public:
     static constexpr std::string_view kName = "DEL";
@@ -118,7 +126,11 @@ struct DbSizeQuery {
     const DataBase& database;
 };
 
-// Complexity: O(D).
+/**
+ * @brief Count the live keys in the database.
+ * @par Complexity
+ * O(N) over stored keys. Valkey documents O(1).
+ */
 class DbSizeHandler {
 public:
     static constexpr std::string_view kName = "DBSIZE";
@@ -134,7 +146,11 @@ struct FlushDbCommand {
     DataBase& database;
 };
 
-// Complexity: O(D + N).
+/**
+ * @brief Remove all keys from the database.
+ * @par Complexity
+ * Linear in the number of keys and stored collection elements.
+ */
 class FlushDbHandler {
 public:
     static constexpr std::string_view kName = "FLUSHDB";
@@ -151,7 +167,11 @@ struct KeysQuery {
     std::string pattern;
 };
 
-// Complexity: O(D + B + R), where R is total regex matching cost.
+/**
+ * @brief Find live keys matching the pattern.
+ * @par Complexity
+ * O(N) over keys for bounded matching cost. Regex matching can add work.
+ */
 class KeysHandler {
 public:
     static constexpr std::string_view kName = "KEYS";
@@ -169,7 +189,11 @@ struct ExpireCommand {
     int64_t seconds;
 };
 
-// Complexity: O(1), or O(N) if the value is deleted.
+/**
+ * @brief Set a key expiration, or delete the key for a zero timeout.
+ * @par Complexity
+ * O(1) to set the timeout. Deletion also destroys the stored value.
+ */
 class ExpireHandler {
 public:
     static constexpr std::string_view kName = "EXPIRE";
@@ -186,7 +210,11 @@ struct TtlQuery {
     std::string key;
 };
 
-// Complexity: O(1).
+/**
+ * @brief Report the remaining lifetime in seconds.
+ * @par Complexity
+ * O(1).
+ */
 class TtlHandler {
 public:
     static constexpr std::string_view kName = "TTL";
@@ -203,7 +231,11 @@ struct MemoryUsageQuery {
     std::string key;
 };
 
-// Complexity: O(N).
+/**
+ * @brief Estimate the memory used by a key and its value.
+ * @par Complexity
+ * O(N) over the value elements. Valkey can sample collections.
+ */
 class MemoryUsageHandler {
 public:
     static constexpr std::string_view kName = "MEMORY USAGE";
@@ -220,7 +252,11 @@ struct ConfigSetCommand {
     size_t bytes;
 };
 
-// Complexity: O(B) for parsing the size.
+/**
+ * @brief Set the database memory limit.
+ * @par Complexity
+ * O(1) after parsing the value.
+ */
 class ConfigSetHandler {
 public:
     static constexpr std::string_view kName = "CONFIG SET";
@@ -236,7 +272,11 @@ struct ConfigGetQuery {
     const DataBase& database;
 };
 
-// Complexity: O(1).
+/**
+ * @brief Read the database memory limit.
+ * @par Complexity
+ * O(1).
+ */
 class ConfigGetHandler {
 public:
     static constexpr std::string_view kName = "CONFIG GET";

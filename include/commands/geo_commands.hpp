@@ -3,17 +3,18 @@
 #include <handlers/operation_adapter.hpp>
 #include <database/database.hpp>
 
-// Bounds assume average hash lookup and bounded key/member comparisons.
-// D: database keys, N: elements across involved values, K: arguments or returned elements.
-// M: geo matches, B: bytes copied or parsed, P: optional full memory-budget scan.
-
 struct GeoAddCommand {
     DataBase& database;
     std::string key;
     std::span<const std::string> locations;
 };
 
-// Complexity: O(K + B + P).
+/**
+ * @brief Add or update geographic members.
+ * @par Complexity
+ * O(N) on average for N input members using hash lookups.
+ * A configured memory limit can also require a scan of stored data.
+ */
 class GeoAddHandler {
 public:
     static constexpr std::string_view kName = "GEOADD";
@@ -31,7 +32,11 @@ struct GeoPosQuery {
     std::span<const std::string> locations;
 };
 
-// Complexity: O(K + B).
+/**
+ * @brief Return the coordinates of the requested members.
+ * @par Complexity
+ * O(N), where N is the number of requested members.
+ */
 class GeoPosHandler {
 public:
     static constexpr std::string_view kName = "GEOPOS";
@@ -51,7 +56,11 @@ struct GeoDistQuery {
     std::string unit;
 };
 
-// Complexity: O(1) for the distance calculation.
+/**
+ * @brief Return the distance between two geographic members.
+ * @par Complexity
+ * O(1).
+ */
 class GeoDistHandler {
 public:
     static constexpr std::string_view kName = "GEODIST";
@@ -69,7 +78,11 @@ struct GeoSearchQuery {
     std::span<const std::string> args;
 };
 
-// Complexity: O(N + K + M log(M + 1) + B) when sorting.
+/**
+ * @brief Find geographic members within the search radius.
+ * @par Complexity
+ * O(N) over indexed members, plus O(M log M) when sorting M matches.
+ */
 class GeoSearchHandler {
 public:
     static constexpr std::string_view kName = "GEOSEARCH";
@@ -88,7 +101,12 @@ struct GeoSearchStoreCommand {
     std::span<const std::string> args;
 };
 
-// Complexity: O(N + K + M log(M + 1) + B + P) when sorting, plus destruction of the old destination.
+/**
+ * @brief Find geographic members and store the matches.
+ * @par Complexity
+ * O(N) over indexed members, plus O(M log M) when sorting M matches and destruction of the old destination.
+ * A configured memory limit can also require a scan of stored data.
+ */
 class GeoSearchStoreHandler {
 public:
     static constexpr std::string_view kName = "GEOSEARCHSTORE";

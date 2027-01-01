@@ -3,17 +3,18 @@
 #include <handlers/operation_adapter.hpp>
 #include <database/database.hpp>
 
-// Bounds assume average hash lookup and bounded key/member comparisons.
-// D: database keys, N: elements across involved values, K: arguments or returned elements.
-// M: geo matches, B: bytes copied or parsed, P: optional full memory-budget scan.
-
 struct SAddCommand {
     DataBase& database;
     std::string key;
     std::span<const std::string> values;
 };
 
-// Complexity: O(K log(N + K + 1) + B + P).
+/**
+ * @brief Add members and return how many were new.
+ * @par Complexity
+ * Logarithmic per insertion in the size of the set.
+ * A configured memory limit can also require a scan of stored data.
+ */
 class SAddHandler {
 public:
     static constexpr std::string_view kName = "SADD";
@@ -30,7 +31,11 @@ struct SMembersQuery {
     std::string key;
 };
 
-// Complexity: O(N + B).
+/**
+ * @brief Return all members of the set.
+ * @par Complexity
+ * O(N), where N is the set size.
+ */
 class SMembersHandler {
 public:
     static constexpr std::string_view kName = "SMEMBERS";
@@ -47,7 +52,11 @@ struct SCardQuery {
     std::string key;
 };
 
-// Complexity: O(1).
+/**
+ * @brief Return the number of members in the set.
+ * @par Complexity
+ * O(1).
+ */
 class SCardHandler {
 public:
     static constexpr std::string_view kName = "SCARD";
@@ -65,7 +74,11 @@ struct SIsMemberQuery {
     std::string member;
 };
 
-// Complexity: O(log(N + 1)) comparisons.
+/**
+ * @brief Check whether the set contains a member.
+ * @par Complexity
+ * O(log N), where N is the set size. The backing set is ordered.
+ */
 class SIsMemberHandler {
 public:
     static constexpr std::string_view kName = "SISMEMBER";
@@ -83,7 +96,11 @@ struct SRemCommand {
     std::span<const std::string> values;
 };
 
-// Complexity: O(K log(N + 1)) comparisons.
+/**
+ * @brief Remove the given members from the set.
+ * @par Complexity
+ * Logarithmic per requested member in the size of the set.
+ */
 class SRemHandler {
 public:
     static constexpr std::string_view kName = "SREM";
@@ -102,7 +119,12 @@ struct SMoveCommand {
     std::string member;
 };
 
-// Complexity: O(log(N + 1) + B + P).
+/**
+ * @brief Move a member from one set to another.
+ * @par Complexity
+ * Logarithmic in the sizes of the two sets.
+ * A configured memory limit can also require a scan of stored data.
+ */
 class SMoveHandler {
 public:
     static constexpr std::string_view kName = "SMOVE";
@@ -120,7 +142,11 @@ struct SDiffQuery {
     std::span<const std::string> another_keys;
 };
 
-// Complexity: O(K * N log(N + 1) + B).
+/**
+ * @brief Return the first set minus the remaining sets.
+ * @par Complexity
+ * Each subtraction scans the two inputs and builds a new ordered set.
+ */
 class SDiffHandler {
 public:
     static constexpr std::string_view kName = "SDIFF";
@@ -137,7 +163,11 @@ struct SUnionQuery {
     std::span<const std::string> keys;
 };
 
-// Complexity: O(N log(N + 1) + B).
+/**
+ * @brief Return the union of the input sets.
+ * @par Complexity
+ * O(N log N), where N is the total number of input members.
+ */
 class SUnionHandler {
 public:
     static constexpr std::string_view kName = "SUNION";
@@ -155,7 +185,11 @@ struct SInterQuery {
     std::span<const std::string> another_keys;
 };
 
-// Complexity: O(K * N log(N + 1) + B).
+/**
+ * @brief Return the members shared by all input sets.
+ * @par Complexity
+ * Each intersection scans the two inputs and builds a new ordered set.
+ */
 class SInterHandler {
 public:
     static constexpr std::string_view kName = "SINTER";

@@ -36,17 +36,17 @@ inline std::optional<bool> ParseInsertPosition(const std::string& text) {
 
 }  // namespace list_detail
 
-// Bounds assume average hash lookup and bounded key/member comparisons.
-// D: database keys, N: elements across involved values, K: arguments or returned elements.
-// M: geo matches, B: bytes copied or parsed, P: optional full memory-budget scan.
-
 struct LIndexQuery {
     const DataBase& database;
     std::string key;
     int64_t index;
 };
 
-// Complexity: O(B) for copying the returned element.
+/**
+ * @brief Return the list element at the given index.
+ * @par Complexity
+ * O(1) deque indexing, plus copying the element.
+ */
 class LIndexHandler {
 public:
     static constexpr std::string_view kName = "LINDEX";
@@ -65,7 +65,12 @@ struct LSetCommand {
     std::string value;
 };
 
-// Complexity: O(B + P).
+/**
+ * @brief Replace the list element at the given index.
+ * @par Complexity
+ * O(1) deque indexing, plus copying the replacement.
+ * A configured memory limit can also require a scan of stored data.
+ */
 class LSetHandler {
 public:
     static constexpr std::string_view kName = "LSET";
@@ -83,7 +88,11 @@ struct LPopCommand {
     std::optional<size_t> count;
 };
 
-// Complexity: O(K + B).
+/**
+ * @brief Remove and return elements from the head of the list.
+ * @par Complexity
+ * O(N), where N is the number of elements removed.
+ */
 class LPopHandler {
 public:
     static constexpr std::string_view kName = "LPOP";
@@ -101,7 +110,11 @@ struct RPopCommand {
     std::optional<size_t> count;
 };
 
-// Complexity: O(K + B).
+/**
+ * @brief Remove and return elements from the tail of the list.
+ * @par Complexity
+ * O(N), where N is the number of elements removed.
+ */
 class RPopHandler {
 public:
     static constexpr std::string_view kName = "RPOP";
@@ -121,7 +134,12 @@ struct LInsertCommand {
     std::string value;
 };
 
-// Complexity: O(N + B + P).
+/**
+ * @brief Insert a value before or after a pivot.
+ * @par Complexity
+ * O(N), where N is the list length.
+ * A configured memory limit can also require a scan of stored data.
+ */
 class LInsertHandler {
 public:
     static constexpr std::string_view kName = "LINSERT";
@@ -140,7 +158,11 @@ struct LRangeQuery {
     int64_t stop;
 };
 
-// Complexity: O(K + B).
+/**
+ * @brief Return an inclusive range of list elements.
+ * @par Complexity
+ * O(N), where N is the number of elements returned. The deque supports direct indexing.
+ */
 class LRangeHandler {
 public:
     static constexpr std::string_view kName = "LRANGE";

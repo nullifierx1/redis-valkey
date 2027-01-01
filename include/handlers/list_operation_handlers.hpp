@@ -8,11 +8,12 @@
 #include <string_view>
 #include <type_traits>
 
-// Bounds assume average hash lookup and bounded key/member comparisons.
-// D: database keys, N: elements across involved values, K: arguments or returned elements.
-// M: geo matches, B: bytes copied or parsed, P: optional full memory-budget scan.
-
-// LPUSH / RPUSH: O(N + K + B + P), including the copy of the existing list.
+/**
+ * @brief Insert elements at the head or tail of a list.
+ * @par Complexity
+ * O(N + M) for N existing elements and M new elements. Valkey only traverses the new elements.
+ * A configured memory limit can also require a scan of stored data.
+ */
 template <typename Command>
 class ListPushHandler {
     static_assert(std::is_same_v<Command, LPushCommand> ||
@@ -32,7 +33,11 @@ public:
 using LPushHandler = ListPushHandler<LPushCommand>;
 using RPushHandler = ListPushHandler<RPushCommand>;
 
-// Complexity: O(1).
+/**
+ * @brief Return the number of elements in the list.
+ * @par Complexity
+ * O(1).
+ */
 class LLenHandler {
 public:
     static constexpr std::string_view kName = "LLEN";
