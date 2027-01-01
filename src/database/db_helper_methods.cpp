@@ -15,10 +15,36 @@
 #include <algorithm>
 #include <span>
 
-const Value* DataBase::ReadValue(const std::string& key) const {
+const RedisItem* DataBase::ReadItem(const std::string& key) const {
     const auto it = data_.find(key);
     if (it == data_.end() || IsExpired(it->second)) return nullptr;
-    return &it->second.value;
+    return &it->second;
+}
+
+const Value* DataBase::ReadValue(const std::string& key) const {
+    const auto* item = ReadItem(key);
+    return item ? &item->value : nullptr;
+}
+
+DataBase::WriteStatus DataBase::WriteValue(const std::string& key, Value value) {
+    const auto memory_usage = [](const Value& stored) {
+        return std::visit([](const auto& typed) { return typed.MemoryUsage(); }, stored);
+    };
+    const auto* existing = ReadValue(key);
+    const auto previous = existing ? memory_usage(*existing) : 0;
+    const auto next = memory_usage(value);
+    if (next > previous && PossibleToAdd(next - previous)) {
+        return WriteStatus::OutOfMemory;
+    }
+
+    const auto observers = write_observers_;
+    if (auto* item = FindItem(key)) {
+        item->value = std::move(value);
+    } else {
+        data_.try_emplace(key, std::move(value));
+    }
+    for (const auto& observer : observers) observer(key);
+    return WriteStatus::Written;
 }
 
 const RedisItem* DataBase::FindItem(const std::string& key) const {
@@ -94,32 +120,6 @@ std::optional<size_t> DataBase::NormalizeListIndex(int64_t index, size_t size) {
     }
 
     return static_cast<size_t>(real_index);
-}
-
-Result DataBase::PopList(
-    const std::string& key,
-    std::optional<size_t> count,
-    bool from_front)
-{
-    RedisItem* item = FindItem(key);
-    if (item == nullptr) {
-        return count.has_value() ? Result::Array({}) : Result::Nil();
-    }
-
-    auto* list = std::get_if<ListValue>(&item->value);
-    if (list == nullptr) return WrongTypeError();
-
-    if (!count.has_value()) {
-        std::string value = PopOneValue(*list, from_front);
-        EraseListIfEmpty(key, *list);
-        return Result::String(std::move(value));
-    }
-
-    std::vector<std::string> values =
-        PopManyValues(*list, count.value(), from_front);
-
-    EraseListIfEmpty(key, *list);
-    return Result::Array(std::move(values));
 }
 
 std::string DataBase::PopOneValue(ListValue& list, bool from_front) {
@@ -214,4 +214,7 @@ Result DataBase::OomError() {
 
 Result DataBase::WrongTypeError() {
     return Result::Error("wrong type");
+}
+void DataBase::SetMaxMemory(size_t bytes) {
+    max_memory_ = bytes;
 }

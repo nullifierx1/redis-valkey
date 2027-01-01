@@ -1,3 +1,5 @@
+#include <commands/set_commands.hpp>
+#include <algorithm>
 #include <database/item.hpp>
 #include <types/db_value.hpp>
 #include <types/result.hpp>
@@ -5,7 +7,6 @@
 
 #include <string>
 #include <variant>
-#include <algorithm>
 #include <iterator>
 #include <vector>
 #include <span>
@@ -13,18 +14,19 @@
 #include <utility>
 #include <set>
 
-Result DataBase::Sadd(
-    const std::string& key, 
-    std::span<const std::string> values) 
-{
-    RedisItem* item = FindItem(key);
+Result SAddHandler::Handle(const SAddCommand& message) {
+    auto& database = message.database;
+    const auto& key = message.key;
+    const auto& values = message.values;
+
+    RedisItem* item = database.FindItem(key);
     if (item != nullptr && std::get_if<SetValue>(&item->value) == nullptr) {
-        return WrongTypeError();
+        return DataBase::WrongTypeError();
     }
 
-    if (PossibleToAdd(ValuesMemoryUsage(values))) return OomError();
+    if (database.PossibleToAdd(DataBase::ValuesMemoryUsage(values))) return DataBase::OomError();
 
-    SetValue* set = GetOrCreateValue<SetValue>(key);
+    SetValue* set = database.GetOrCreateValue<SetValue>(key);
     int64_t added_count = 0;
     for (const std::string& value : values) {
         if (set->data.emplace(value).second) ++added_count;
@@ -33,92 +35,110 @@ Result DataBase::Sadd(
     return Result::Integer(added_count);
 }
 
-Result DataBase::Smembers(const std::string& key) const {
-    const RedisItem* item = FindItem(key);
+Result SMembersHandler::Handle(const SMembersQuery& message) {
+    auto& database = message.database;
+    const auto& key = message.key;
+
+    const RedisItem* item = database.ReadItem(key);
     if (item == nullptr) return Result::Array({});
 
     const auto* set = std::get_if<SetValue>(&item->value);
-    if (set == nullptr) return WrongTypeError();
+    if (set == nullptr) return DataBase::WrongTypeError();
 
     return Result::Array(std::vector<std::string>(set->data.begin(), set->data.end()));
 }
 
-Result DataBase::Scard(const std::string& key) const {
-    const RedisItem* item = FindItem(key);
+Result SCardHandler::Handle(const SCardQuery& message) {
+    auto& database = message.database;
+    const auto& key = message.key;
+
+    const RedisItem* item = database.ReadItem(key);
     if (item == nullptr) return Result::Integer(0);
 
     const auto* set = std::get_if<SetValue>(&item->value);
-    if (set == nullptr) return WrongTypeError();
+    if (set == nullptr) return DataBase::WrongTypeError();
 
     return Result::Integer(static_cast<int64_t>(set->data.size()));
 }
 
-Result DataBase::Sismember(const std::string& key, const std::string& member) const {
-    const RedisItem* item = FindItem(key);
+Result SIsMemberHandler::Handle(const SIsMemberQuery& message) {
+    auto& database = message.database;
+    const auto& key = message.key;
+    const auto& member = message.member;
+
+    const RedisItem* item = database.ReadItem(key);
     if (item == nullptr) return Result::Integer(0);
 
     const auto* set = std::get_if<SetValue>(&item->value);
-    if (set == nullptr) return WrongTypeError();
+    if (set == nullptr) return DataBase::WrongTypeError();
 
     return Result::Integer(set->data.contains(member));
 }
 
-Result DataBase::Srem(const std::string& key, std::span<const std::string> values) {
-    RedisItem* item = FindItem(key);
+Result SRemHandler::Handle(const SRemCommand& message) {
+    auto& database = message.database;
+    const auto& key = message.key;
+    const auto& values = message.values;
+
+    RedisItem* item = database.FindItem(key);
     if (item == nullptr) return Result::Integer(0);
 
     auto* set = std::get_if<SetValue>(&item->value);
-    if (set == nullptr) return WrongTypeError();
+    if (set == nullptr) return DataBase::WrongTypeError();
 
     int64_t removed_count = 0;
     for (const std::string& member : values) {
         removed_count += static_cast<int64_t>(set->data.erase(member));
     }
 
-    if (set->data.empty()) data_.erase(key);
+    if (set->data.empty()) (void)database.Erase(key);
     return Result::Integer(removed_count);
 }
 
-Result DataBase::Smove(
-    const std::string& source, 
-    const std::string& destination, 
-    const std::string& member
-) {
-    RedisItem* item1 = FindItem(source);
+Result SMoveHandler::Handle(const SMoveCommand& message) {
+    auto& database = message.database;
+    const auto& source = message.source;
+    const auto& destination = message.destination;
+    const auto& member = message.member;
+
+    RedisItem* item1 = database.FindItem(source);
     if (item1 == nullptr) return Result::Integer(0);
 
     auto* set1 = std::get_if<SetValue>(&item1->value);
-    if (set1 == nullptr) return WrongTypeError();
+    if (set1 == nullptr) return DataBase::WrongTypeError();
 
     if (!set1->data.contains(member)) {
         return Result::Integer(0);
     }
 
-    RedisItem* item2 = FindItem(destination);
+    RedisItem* item2 = database.FindItem(destination);
     auto* set2 = item2 == nullptr ? nullptr : std::get_if<SetValue>(&item2->value);
-    if (item2 != nullptr && set2 == nullptr) return WrongTypeError();
+    if (item2 != nullptr && set2 == nullptr) return DataBase::WrongTypeError();
 
     if ((set2 == nullptr || !set2->data.contains(member)) &&
-        PossibleToAdd(sizeof(member) + member.size())) {
-        return OomError();
+        database.PossibleToAdd(sizeof(member) + member.size())) {
+        return DataBase::OomError();
     }
 
-    set2 = GetOrCreateValue<SetValue>(destination);
+    set2 = database.GetOrCreateValue<SetValue>(destination);
     set1->data.erase(member);
     set2->data.emplace(member);
-    
+
     return Result::Integer(1);
 }
 
-Result DataBase::Sunion(std::span<const std::string> keys) const {   
+Result SUnionHandler::Handle(const SUnionQuery& message) {
+    auto& database = message.database;
+    const auto& keys = message.keys;
+
     std::set<std::string> result;
-    
+
     for (const auto key2 : keys) {
-        auto item2 = FindItem(key2);
+        auto item2 = database.ReadItem(key2);
         if (item2 == nullptr) continue;
 
         auto union_item = std::get_if<SetValue>(&item2->value);
-        if (union_item == nullptr) return WrongTypeError();
+        if (union_item == nullptr) return DataBase::WrongTypeError();
 
         result.insert(union_item->data.begin(), union_item->data.end());
     }
@@ -126,21 +146,25 @@ Result DataBase::Sunion(std::span<const std::string> keys) const {
     return Result::Array(std::vector<std::string>(result.begin(), result.end()));
 }
 
-Result DataBase::Sdiff(const std::string& key, std::span<const std::string> another_keys) const {
-    auto item1 = FindItem(key);
+Result SDiffHandler::Handle(const SDiffQuery& message) {
+    auto& database = message.database;
+    const auto& key = message.key;
+    const auto& another_keys = message.another_keys;
+
+    auto item1 = database.ReadItem(key);
     if (item1 == nullptr) return Result::Array({});
 
     auto* origin = std::get_if<SetValue>(&item1->value);
-    if (origin == nullptr) return WrongTypeError();
+    if (origin == nullptr) return DataBase::WrongTypeError();
 
     std::set<std::string> result(origin->data.begin(), origin->data.end());
 
     for (const auto key2 : another_keys) {
-        auto item2 = FindItem(key2);
+        auto item2 = database.ReadItem(key2);
         if (item2 == nullptr) continue;
 
         auto subtract = std::get_if<SetValue>(&item2->value);
-        if (subtract == nullptr) return WrongTypeError();
+        if (subtract == nullptr) return DataBase::WrongTypeError();
 
         std::set<std::string> next_result;
         std::set_difference(
@@ -154,21 +178,25 @@ Result DataBase::Sdiff(const std::string& key, std::span<const std::string> anot
     return Result::Array(std::vector<std::string>(result.begin(), result.end()));
 }
 
-Result DataBase::Sinter(const std::string& key, std::span<const std::string> another_keys) const {
-    auto item1 = FindItem(key);
+Result SInterHandler::Handle(const SInterQuery& message) {
+    auto& database = message.database;
+    const auto& key = message.key;
+    const auto& another_keys = message.another_keys;
+
+    auto item1 = database.ReadItem(key);
     if (item1 == nullptr) return Result::Array({});
 
     auto* origin = std::get_if<SetValue>(&item1->value);
-    if (origin == nullptr) return WrongTypeError();
+    if (origin == nullptr) return DataBase::WrongTypeError();
 
     std::set<std::string> result(origin->data.begin(), origin->data.end());
 
     for (const auto key2 : another_keys) {
-        auto item2 = FindItem(key2);
+        auto item2 = database.ReadItem(key2);
         if (item2 == nullptr) return Result::Array({});
 
         auto inter_item = std::get_if<SetValue>(&item2->value);
-        if (inter_item == nullptr) return WrongTypeError();
+        if (inter_item == nullptr) return DataBase::WrongTypeError();
 
         std::set<std::string> next_result;
         std::set_intersection(
@@ -179,5 +207,5 @@ Result DataBase::Sinter(const std::string& key, std::span<const std::string> ano
         result = std::move(next_result);
     }
 
-    return Result::Array(std::vector<std::string>(result.begin(), result.end()));   
+    return Result::Array(std::vector<std::string>(result.begin(), result.end()));
 }

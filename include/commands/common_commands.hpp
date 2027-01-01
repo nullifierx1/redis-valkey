@@ -1,6 +1,6 @@
 #pragma once
 
-#include <commands/command_interface.hpp>
+#include <handlers/operation_adapter.hpp>
 #include <commands/detail/number_parser.hpp>
 #include <database/database.hpp>
 
@@ -59,124 +59,149 @@ inline std::optional<size_t> ParseMemorySize(const std::string& text) {
 
 } // namespace common_detail
 
-class ExistsCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "EXISTS";
-    }
+struct ExistsQuery {
+    const DataBase& database;
+    std::span<const std::string> keys;
+};
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
+class ExistsHandler {
+public:
+    static constexpr std::string_view kName = "EXISTS";
+
+    [[nodiscard]] static std::variant<ExistsQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    ) {
         if (args.empty()) {
             return Result::Error("wrong number of arguments");
         }
 
-        return database.Exists(args);
+        return ExistsQuery{database, args};
     }
+
+    [[nodiscard]] static Result Handle(const ExistsQuery& message);
 };
 
-class TypeCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "TYPE";
-    }
+struct TypeQuery {
+    const DataBase& database;
+    std::string key;
+};
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
+class TypeHandler {
+public:
+    static constexpr std::string_view kName = "TYPE";
+
+    [[nodiscard]] static std::variant<TypeQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    ) {
         if (args.size() != 1) {
             return Result::Error("wrong number of arguments");
         }
 
-        return database.Type(args[0]);
+        return TypeQuery{database, args[0]};
     }
+
+    [[nodiscard]] static Result Handle(const TypeQuery& message);
 };
 
-class DelCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "DEL";
-    }
+struct DelCommand {
+    DataBase& database;
+    std::span<const std::string> keys;
+};
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
+class DelHandler {
+public:
+    static constexpr std::string_view kName = "DEL";
+
+    [[nodiscard]] static std::variant<DelCommand, Result> Parse(
+        DataBase& database, std::span<const std::string> args
+    ) {
         if (args.empty()) {
             return Result::Error("wrong number of arguments");
         }
 
-        return database.Del(args);
+        return DelCommand{database, args};
     }
+
+    [[nodiscard]] static Result Handle(const DelCommand& message);
 };
 
-class DbSizeCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "DBSIZE";
-    }
+struct DbSizeQuery {
+    const DataBase& database;
+};
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
+class DbSizeHandler {
+public:
+    static constexpr std::string_view kName = "DBSIZE";
+
+    [[nodiscard]] static std::variant<DbSizeQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    ) {
         if (!args.empty()) {
             return Result::Error("wrong number of arguments");
         }
 
-        return database.DbSize();
+        return DbSizeQuery{database};
     }
+
+    [[nodiscard]] static Result Handle(const DbSizeQuery& message);
 };
 
-class FlushDbCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "FLUSHDB";
-    }
+struct FlushDbCommand {
+    DataBase& database;
+};
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
+class FlushDbHandler {
+public:
+    static constexpr std::string_view kName = "FLUSHDB";
+
+    [[nodiscard]] static std::variant<FlushDbCommand, Result> Parse(
+        DataBase& database, std::span<const std::string> args
+    ) {
         if (!args.empty()) {
             return Result::Error("wrong number of arguments");
         }
 
-        return database.FlushDb();
+        return FlushDbCommand{database};
     }
+
+    [[nodiscard]] static Result Handle(const FlushDbCommand& message);
 };
 
-class KeysCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "KEYS";
-    }
+struct KeysQuery {
+    const DataBase& database;
+    std::string pattern;
+};
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
+class KeysHandler {
+public:
+    static constexpr std::string_view kName = "KEYS";
+
+    [[nodiscard]] static std::variant<KeysQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    ) {
         if (args.size() != 1) {
             return Result::Error("wrong number of arguments");
         }
 
-        return database.Keys(args[0]);
+        return KeysQuery{database, args[0]};
     }
+
+    [[nodiscard]] static Result Handle(const KeysQuery& message);
 };
 
-class ExpireCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "EXPIRE";
-    }
+struct ExpireCommand {
+    DataBase& database;
+    std::string key;
+    int64_t seconds;
+};
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override 
-    {
+class ExpireHandler {
+public:
+    static constexpr std::string_view kName = "EXPIRE";
+
+    [[nodiscard]] static std::variant<ExpireCommand, Result> Parse(
+        DataBase& database, std::span<const std::string> args
+    ) {
         if (args.size() != 2) {
             return Result::Error("wrong number of arguments");
         }
@@ -186,56 +211,68 @@ public:
             return Result::Error("invalid expire time");
         }
 
-        return database.Expire(args[0], seconds.value());
+        return ExpireCommand{database, args[0], seconds.value()};
     }
+
+    [[nodiscard]] static Result Handle(const ExpireCommand& message);
 };
 
-class TtlCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "TTL";
-    }
+struct TtlQuery {
+    const DataBase& database;
+    std::string key;
+};
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override 
-    {
+class TtlHandler {
+public:
+    static constexpr std::string_view kName = "TTL";
+
+    [[nodiscard]] static std::variant<TtlQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    ) {
         if (args.size() != 1) {
             return Result::Error("wrong number of arguments");
         }
 
-        return database.Ttl(args[0]);
+        return TtlQuery{database, args[0]};
     }
+
+    [[nodiscard]] static Result Handle(const TtlQuery& message);
 };
 
-class MemoryUsageCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "MEMORY USAGE";
-    }
+struct MemoryUsageQuery {
+    const DataBase& database;
+    std::string key;
+};
 
-    Result Execute(
-        DataBase& database, 
-        std::span<const std::string> args) const override 
-    {
+class MemoryUsageHandler {
+public:
+    static constexpr std::string_view kName = "MEMORY USAGE";
+
+    [[nodiscard]] static std::variant<MemoryUsageQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    ) {
         if (args.size() != 1) {
             return Result::Error("wrong number of arguments");
         }
 
-        return database.MemoryUsage(args[0]);
+        return MemoryUsageQuery{database, args[0]};
     }
+
+    [[nodiscard]] static Result Handle(const MemoryUsageQuery& message);
 };
 
-class ConfigSetCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "CONFIG SET";
-    }
+struct ConfigSetCommand {
+    DataBase& database;
+    size_t bytes;
+};
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
+class ConfigSetHandler {
+public:
+    static constexpr std::string_view kName = "CONFIG SET";
+
+    [[nodiscard]] static std::variant<ConfigSetCommand, Result> Parse(
+        DataBase& database, std::span<const std::string> args
+    ) {
         if (args.size() != 2) {
             return Result::Error("wrong number of arguments");
         }
@@ -249,20 +286,23 @@ public:
             return Result::Error("invalid maxmemory value");
         }
 
-        return database.ConfigSetMaxMemory(bytes.value());
+        return ConfigSetCommand{database, bytes.value()};
     }
+
+    [[nodiscard]] static Result Handle(const ConfigSetCommand& message);
 };
 
-class ConfigGetCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "CONFIG GET";
-    }
+struct ConfigGetQuery {
+    const DataBase& database;
+};
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
+class ConfigGetHandler {
+public:
+    static constexpr std::string_view kName = "CONFIG GET";
+
+    [[nodiscard]] static std::variant<ConfigGetQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    ) {
         if (args.size() != 1) {
             return Result::Error("wrong number of arguments");
         }
@@ -271,6 +311,8 @@ public:
             return Result::Error("unsupported config parameter");
         }
 
-        return database.ConfigGetMaxMemory();
+        return ConfigGetQuery{database};
     }
+
+    [[nodiscard]] static Result Handle(const ConfigGetQuery& message);
 };

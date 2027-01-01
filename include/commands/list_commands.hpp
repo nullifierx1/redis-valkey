@@ -1,7 +1,6 @@
 #pragma once
 
-#include <commands/command_interface.hpp>
-#include <commands/query_interface.hpp>
+#include <handlers/operation_adapter.hpp>
 #include <commands/detail/number_parser.hpp>
 #include <database/database.hpp>
 
@@ -37,83 +36,19 @@ inline std::optional<bool> ParseInsertPosition(const std::string& text) {
 
 }  // namespace list_detail
 
-class LPushCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "LPUSH";
-    }
-
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
-        if (args.size() < 2) {
-            return Result::Error("wrong number of arguments");
-        }
-
-        const auto values = args.subspan(1);
-        return database.UpdateValue<ListValue>(args[0], values, [values](ListValue& list) {
-            for (const auto& value : values) list.data.push_front(value);
-            return Result::Integer(static_cast<int64_t>(list.data.size()));
-        });
-    }
+struct LIndexQuery {
+    const DataBase& database;
+    std::string key;
+    int64_t index;
 };
 
-class RPushCommand final : public ICommand {
+class LIndexHandler {
 public:
-    std::string_view Name() const noexcept override {
-        return "RPUSH";
-    }
+    static constexpr std::string_view kName = "LINDEX";
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
-        if (args.size() < 2) {
-            return Result::Error("wrong number of arguments");
-        }
-
-        const auto values = args.subspan(1);
-        return database.UpdateValue<ListValue>(args[0], values, [values](ListValue& list) {
-            for (const auto& value : values) list.data.push_back(value);
-            return Result::Integer(static_cast<int64_t>(list.data.size()));
-        });
-    }
-};
-
-class LLenQuery final : public IQuery {
-public:
-    std::string_view Name() const noexcept override {
-        return "LLEN";
-    }
-
-    Result Execute(
-        const DataBase& database,
-        std::span<const std::string> args) const override
-    {
-        if (args.size() != 1) {
-            return Result::Error("wrong number of arguments");
-        }
-
-        const auto* value = database.ReadValue(args[0]);
-        if (value == nullptr) return Result::Integer(0);
-
-        const auto* list = std::get_if<ListValue>(value);
-        if (list == nullptr) return Result::Error("wrong type");
-        return Result::Integer(static_cast<int64_t>(list->data.size()));
-    }
-};
-
-class LIndexCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "LINDEX";
-    }
-
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
+    [[nodiscard]] static std::variant<LIndexQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    ) {
         if (args.size() != 2) {
             return Result::Error("wrong number of arguments");
         }
@@ -123,20 +58,26 @@ public:
             return Result::Error("invalid index");
         }
 
-        return database.Lindex(args[0], index.value());
+        return LIndexQuery{database, args[0], index.value()};
     }
+
+    [[nodiscard]] static Result Handle(const LIndexQuery& message);
 };
 
-class LSetCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "LSET";
-    }
+struct LSetCommand {
+    DataBase& database;
+    std::string key;
+    int64_t index;
+    std::string value;
+};
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
+class LSetHandler {
+public:
+    static constexpr std::string_view kName = "LSET";
+
+    [[nodiscard]] static std::variant<LSetCommand, Result> Parse(
+        DataBase& database, std::span<const std::string> args
+    ) {
         if (args.size() != 3) {
             return Result::Error("wrong number of arguments");
         }
@@ -146,26 +87,31 @@ public:
             return Result::Error("invalid index");
         }
 
-        return database.Lset(args[0], index.value(), args[2]);
+        return LSetCommand{database, args[0], index.value(), args[2]};
     }
+
+    [[nodiscard]] static Result Handle(const LSetCommand& message);
 };
 
-class LPopCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "LPOP";
-    }
+struct LPopCommand {
+    DataBase& database;
+    std::string key;
+    std::optional<size_t> count;
+};
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
+class LPopHandler {
+public:
+    static constexpr std::string_view kName = "LPOP";
+
+    [[nodiscard]] static std::variant<LPopCommand, Result> Parse(
+        DataBase& database, std::span<const std::string> args
+    ) {
         if (args.size() != 1 && args.size() != 2) {
             return Result::Error("wrong number of arguments");
         }
 
         if (args.size() == 1) {
-            return database.Lpop(args[0], std::nullopt);
+            return LPopCommand{database, args[0], std::nullopt};
         }
 
         auto count = list_detail::ParseCount(args[1]);
@@ -173,26 +119,31 @@ public:
             return Result::Error("invalid count");
         }
 
-        return database.Lpop(args[0], count);
+        return LPopCommand{database, args[0], count};
     }
+
+    [[nodiscard]] static Result Handle(const LPopCommand& message);
 };
 
-class RPopCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "RPOP";
-    }
+struct RPopCommand {
+    DataBase& database;
+    std::string key;
+    std::optional<size_t> count;
+};
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
+class RPopHandler {
+public:
+    static constexpr std::string_view kName = "RPOP";
+
+    [[nodiscard]] static std::variant<RPopCommand, Result> Parse(
+        DataBase& database, std::span<const std::string> args
+    ) {
         if (args.size() != 1 && args.size() != 2) {
             return Result::Error("wrong number of arguments");
         }
 
         if (args.size() == 1) {
-            return database.Rpop(args[0], std::nullopt);
+            return RPopCommand{database, args[0], std::nullopt};
         }
 
         auto count = list_detail::ParseCount(args[1]);
@@ -200,20 +151,27 @@ public:
             return Result::Error("invalid count");
         }
 
-        return database.Rpop(args[0], count);
+        return RPopCommand{database, args[0], count};
     }
+
+    [[nodiscard]] static Result Handle(const RPopCommand& message);
 };
 
-class LInsertCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "LINSERT";
-    }
+struct LInsertCommand {
+    DataBase& database;
+    std::string key;
+    bool insert_before;
+    std::string pivot;
+    std::string value;
+};
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
+class LInsertHandler {
+public:
+    static constexpr std::string_view kName = "LINSERT";
+
+    [[nodiscard]] static std::variant<LInsertCommand, Result> Parse(
+        DataBase& database, std::span<const std::string> args
+    ) {
         if (args.size() != 4) {
             return Result::Error("wrong number of arguments");
         }
@@ -223,23 +181,27 @@ public:
             return Result::Error("invalid insert position");
         }
 
-        return database.Linsert(
-            args[0], insert_before.value(), 
-            args[2], args[3]
-        );
+        return LInsertCommand{database, args[0], insert_before.value(),
+            args[2], args[3]};
     }
+
+    [[nodiscard]] static Result Handle(const LInsertCommand& message);
 };
 
-class LRangeCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "LRANGE";
-    }
+struct LRangeQuery {
+    const DataBase& database;
+    std::string key;
+    int64_t start;
+    int64_t stop;
+};
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
+class LRangeHandler {
+public:
+    static constexpr std::string_view kName = "LRANGE";
+
+    [[nodiscard]] static std::variant<LRangeQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    ) {
         if (args.size() != 3) {
             return Result::Error("wrong number of arguments");
         }
@@ -251,6 +213,8 @@ public:
             return Result::Error("invalid index");
         }
 
-        return database.Lrange(args[0], start.value(), stop.value());
+        return LRangeQuery{database, args[0], start.value(), stop.value()};
     }
+
+    [[nodiscard]] static Result Handle(const LRangeQuery& message);
 };

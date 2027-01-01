@@ -11,66 +11,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <utility>
-#include <concepts>
 #include <functional>
+#include <vector>
 
 class DataBase {
 public:
-    /* string methods */
-    Result Set(std::string key, std::string value);
-    Result Get(const std::string& key) const;
-    Result Strlen(const std::string& key) const;
-    Result Append(const std::string& key, std::string value);
-
-    /* common methods */
-    Result Exists(std::span<const std::string> keys) const;
-    Result Type(const std::string& key) const;
-    Result Del(std::span<const std::string> keys);
-    Result DbSize() const;
-    Result FlushDb();
-    Result Keys(const std::string& pattern) const;
-    Result Expire(const std::string& key, int64_t seconds);
-    Result Ttl(const std::string& key) const;
-    Result MemoryUsage(const std::string& key) const;
-    Result ConfigSetMaxMemory(size_t bytes);
-    Result ConfigGetMaxMemory() const;
-
-    /* list methods */
-    Result Lindex(const std::string& key, int64_t index) const;
-    Result Lset(const std::string& key, int64_t index, std::string value);
-    Result Lpop(const std::string& key, std::optional<size_t> count);
-    Result Rpop(const std::string& key, std::optional<size_t> count);
-    Result Linsert(const std::string& key, bool is_before, const std::string& pivot, std::string value);
-    Result Lrange(const std::string& key, int64_t start, int64_t stop) const;
-
-    /* set methods */
-    Result Sadd(const std::string& key, std::span<const std::string> values);
-    Result Smembers(const std::string& key) const;
-    Result Scard(const std::string& key) const;
-    Result Sismember(const std::string& key, const std::string& member) const;
-    Result Srem(const std::string& key, std::span<const std::string> values);
-    Result Smove(const std::string& source, const std::string& destination, const std::string& member);
-    Result Sunion(std::span<const std::string> another_keys) const ;
-    Result Sdiff(const std::string& key, std::span<const std::string> another_keys) const;
-    Result Sinter(const std::string& key, std::span<const std::string> another_keys) const;
-
-    /* geo methods */
-    Result Geoadd(
-        const std::string& key, 
-        std::span<const std::string> locations
-    );
-
-    Result Geopos(const std::string& key, std::span<const std::string> locations) const;
-    Result Geodist(
-        const std::string& key,
-        const std::string& member1,
-        const std::string& member2,
-        const std::string& unit
-    ) const;
-
-    Result Geosearch(const std::string& key, std::span<const std::string> args) const;
-    Result Geosearchstore(const std::string& dest, const std::string& source, std::span<const std::string> args);
-
     /* other methods */
     void SetMaxMemory(size_t bytes);
 
@@ -81,39 +26,22 @@ public:
         write_observers_.push_back(std::move(observer));
     }
 
-    template <typename T, typename Update>
-        requires std::constructible_from<Value, T> &&
-                 std::invocable<Update&, T&> &&
-                 std::same_as<std::invoke_result_t<Update&, T&>, Result>
-    [[nodiscard]] Result UpdateValue(
-        const std::string& key,
-        std::span<const std::string> additional_values,
-        Update update
-    ) {
-        const auto* existing = ReadValue(key);
-        if (existing != nullptr && !std::holds_alternative<T>(*existing)) {
-            return WrongTypeError();
-        }
-        if (PossibleToAdd(ValuesMemoryUsage(additional_values))) return OomError();
+    enum class WriteStatus { Written, OutOfMemory };
 
-        const auto observers = write_observers_;
-        auto result = update(*GetOrCreateValue<T>(key));
-        for (const auto& observer : observers) observer(key);
-        return result;
+    [[nodiscard]] WriteStatus WriteValue(const std::string& key, Value value);
+
+    [[nodiscard]] const RedisItem* FindItem(const std::string& key) const;
+    [[nodiscard]] RedisItem* FindItem(const std::string& key);
+    [[nodiscard]] size_t Erase(const std::string& key) { return data_.erase(key); }
+    void Clear() { data_.clear(); }
+    void Store(std::string key, RedisItem item) {
+        data_.insert_or_assign(std::move(key), std::move(item));
     }
+    [[nodiscard]] const RedisItem* ReadItem(const std::string& key) const;
+    [[nodiscard]] const auto& Entries() const { return data_; }
+    [[nodiscard]] size_t MaxMemory() const { return max_memory_; }
 
-private:
     friend class DataBaseTestAccess;
-
-    /* internal helper-methods */
-    const RedisItem* FindItem(const std::string& key) const;
-    RedisItem* FindItem(const std::string& key);
-
-    Result PopList(
-        const std::string& key,
-        std::optional<size_t> count,
-        bool from_front
-    );
 
     static std::string PopOneValue(ListValue& list, bool from_front);
     static std::vector<std::string> PopManyValues(
@@ -149,6 +77,7 @@ private:
     static Result OomError();
     static Result WrongTypeError();
 
+private:
     mutable std::unordered_map<std::string, RedisItem> data_;
     size_t max_memory_ = 0;
     std::vector<WriteObserver> write_observers_;

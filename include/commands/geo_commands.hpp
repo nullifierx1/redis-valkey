@@ -1,95 +1,123 @@
 #pragma once
 
-#include <commands/command_interface.hpp>
+#include <handlers/operation_adapter.hpp>
 #include <database/database.hpp>
 
-class GeoAddCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "GEOADD";
-    }
+struct GeoAddCommand {
+    DataBase& database;
+    std::string key;
+    std::span<const std::string> locations;
+};
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override 
-    {
+class GeoAddHandler {
+public:
+    static constexpr std::string_view kName = "GEOADD";
+
+    [[nodiscard]] static std::variant<GeoAddCommand, Result> Parse(
+        DataBase& database, std::span<const std::string> args
+    ) {
         if (args.size() < 4 || args.size() % 3 != 1) {
             return Result::Error("wrong number of arguments");
         }
 
-        return database.Geoadd(args[0], args.subspan(1));
+        return GeoAddCommand{database, args[0], args.subspan(1)};
     }
+
+    [[nodiscard]] static Result Handle(const GeoAddCommand& message);
 };
 
-class GeoPosCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "GEOPOS";
-    }
+struct GeoPosQuery {
+    const DataBase& database;
+    std::string key;
+    std::span<const std::string> locations;
+};
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override 
-    {
+class GeoPosHandler {
+public:
+    static constexpr std::string_view kName = "GEOPOS";
+
+    [[nodiscard]] static std::variant<GeoPosQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    ) {
         if (args.size() < 2) {
             return Result::Error("wrong number of arguments");
         }
 
-        return database.Geopos(args[0], args.subspan(1));
+        return GeoPosQuery{database, args[0], args.subspan(1)};
     }
+
+    [[nodiscard]] static Result Handle(const GeoPosQuery& message);
 };
 
-class GeoDistCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "GEODIST";
-    }
+struct GeoDistQuery {
+    const DataBase& database;
+    std::string key;
+    std::string member1;
+    std::string member2;
+    std::string unit;
+};
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override 
-    {
+class GeoDistHandler {
+public:
+    static constexpr std::string_view kName = "GEODIST";
+
+    [[nodiscard]] static std::variant<GeoDistQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    ) {
         if (args.size() != 3 && args.size() != 4) {
             return Result::Error("wrong number of arguments");
         }
 
         const std::string unit = args.size() == 4 ? args[3] : "m";
-        return database.Geodist(args[0], args[1], args[2], unit);
+        return GeoDistQuery{database, args[0], args[1], args[2], unit};
     }
+
+    [[nodiscard]] static Result Handle(const GeoDistQuery& message);
 };
 
-class GeoSearchCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "GEOSEARCH";
-    }
+struct GeoSearchQuery {
+    const DataBase& database;
+    std::string key;
+    std::span<const std::string> args;
+};
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override 
-    {
+class GeoSearchHandler {
+public:
+    static constexpr std::string_view kName = "GEOSEARCH";
+
+    [[nodiscard]] static std::variant<GeoSearchQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    ) {
         if (args.empty()) {
             return Result::Error("wrong number of arguments");
         }
 
-        return database.Geosearch(args[0], args.subspan(1));
+        return GeoSearchQuery{database, args[0], args.subspan(1)};
     }
+
+    [[nodiscard]] static Result Handle(const GeoSearchQuery& message);
 };
 
-class GeoSearchStoreCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "GEOSEARCHSTORE";
-    }
+struct GeoSearchStoreCommand {
+    DataBase& database;
+    std::string dest;
+    std::string source;
+    std::span<const std::string> args;
+};
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override 
-    {
+class GeoSearchStoreHandler {
+public:
+    static constexpr std::string_view kName = "GEOSEARCHSTORE";
+
+    [[nodiscard]] static std::variant<GeoSearchStoreCommand, Result> Parse(
+        DataBase& database, std::span<const std::string> args
+    ) {
         if (args.size() < 8) {
             return Result::Error("wrong number of arguments");
         }
 
-        return database.Geosearchstore(args[0], args[1], args.subspan(2));
+        return GeoSearchStoreCommand{database, args[0], args[1], args.subspan(2)};
     }
+
+    [[nodiscard]] static Result Handle(const GeoSearchStoreCommand& message);
 };

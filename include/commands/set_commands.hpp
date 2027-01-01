@@ -1,166 +1,209 @@
 #pragma once
 
-#include <commands/command_interface.hpp>
+#include <handlers/operation_adapter.hpp>
 #include <database/database.hpp>
 
-class SAddCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "SADD";
-    }
+struct SAddCommand {
+    DataBase& database;
+    std::string key;
+    std::span<const std::string> values;
+};
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override 
-    {
+class SAddHandler {
+public:
+    static constexpr std::string_view kName = "SADD";
+
+    [[nodiscard]] static std::variant<SAddCommand, Result> Parse(
+        DataBase& database, std::span<const std::string> args
+    ) {
         if (args.size() < 2) {
             return Result::Error("wrong number of arguments");
         }
 
-        return database.Sadd(args[0], args.subspan(1));
+        return SAddCommand{database, args[0], args.subspan(1)};
     }
+
+    [[nodiscard]] static Result Handle(const SAddCommand& message);
 };
 
-class SMembersCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "SMEMBERS";
-    }
+struct SMembersQuery {
+    const DataBase& database;
+    std::string key;
+};
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override 
-    {
+class SMembersHandler {
+public:
+    static constexpr std::string_view kName = "SMEMBERS";
+
+    [[nodiscard]] static std::variant<SMembersQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    ) {
         if (args.size() != 1) {
             return Result::Error("wrong number of arguments");
         }
 
-        return database.Smembers(args[0]);
+        return SMembersQuery{database, args[0]};
     }
+
+    [[nodiscard]] static Result Handle(const SMembersQuery& message);
 };
 
-class SCardCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "SCARD";
-    }
+struct SCardQuery {
+    const DataBase& database;
+    std::string key;
+};
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override 
-    {
+class SCardHandler {
+public:
+    static constexpr std::string_view kName = "SCARD";
+
+    [[nodiscard]] static std::variant<SCardQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    ) {
         if (args.size() != 1) {
             return Result::Error("wrong number of arguments");
         }
 
-        return database.Scard(args[0]);
+        return SCardQuery{database, args[0]};
     }
+
+    [[nodiscard]] static Result Handle(const SCardQuery& message);
 };
 
-class SIsMemberCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "SISMEMBER";
-    }
+struct SIsMemberQuery {
+    const DataBase& database;
+    std::string key;
+    std::string member;
+};
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override 
-    {
+class SIsMemberHandler {
+public:
+    static constexpr std::string_view kName = "SISMEMBER";
+
+    [[nodiscard]] static std::variant<SIsMemberQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    ) {
         if (args.size() != 2) {
             return Result::Error("wrong number of arguments");
         }
 
-        return database.Sismember(args[0], args[1]);
+        return SIsMemberQuery{database, args[0], args[1]};
     }
+
+    [[nodiscard]] static Result Handle(const SIsMemberQuery& message);
 };
 
-class SRemCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "SREM";
-    }
+struct SRemCommand {
+    DataBase& database;
+    std::string key;
+    std::span<const std::string> values;
+};
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
+class SRemHandler {
+public:
+    static constexpr std::string_view kName = "SREM";
+
+    [[nodiscard]] static std::variant<SRemCommand, Result> Parse(
+        DataBase& database, std::span<const std::string> args
+    ) {
         if (args.size() < 2) {
             return Result::Error("wrong number of arguments");
         }
 
-        return database.Srem(args[0], args.subspan(1));
+        return SRemCommand{database, args[0], args.subspan(1)};
     }
+
+    [[nodiscard]] static Result Handle(const SRemCommand& message);
 };
 
-class SMoveCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "SMOVE";
-    }
+struct SMoveCommand {
+    DataBase& database;
+    std::string source;
+    std::string destination;
+    std::string member;
+};
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
+class SMoveHandler {
+public:
+    static constexpr std::string_view kName = "SMOVE";
+
+    [[nodiscard]] static std::variant<SMoveCommand, Result> Parse(
+        DataBase& database, std::span<const std::string> args
+    ) {
         if (args.size() != 3) {
             return Result::Error("wrong number of arguments");
         }
 
-        return database.Smove(args[0], args[1], args[2]);
+        return SMoveCommand{database, args[0], args[1], args[2]};
     }
+
+    [[nodiscard]] static Result Handle(const SMoveCommand& message);
 };
 
-class SDiffCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "SDIFF";
-    }
+struct SDiffQuery {
+    const DataBase& database;
+    std::string key;
+    std::span<const std::string> another_keys;
+};
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
+class SDiffHandler {
+public:
+    static constexpr std::string_view kName = "SDIFF";
+
+    [[nodiscard]] static std::variant<SDiffQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    ) {
         if (args.empty()) {
             return Result::Error("wrong number of arguments");
         }
 
-        return database.Sdiff(args[0], args.subspan(1));
+        return SDiffQuery{database, args[0], args.subspan(1)};
     }
+
+    [[nodiscard]] static Result Handle(const SDiffQuery& message);
 };
 
-class SUnionCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "SUNION";
-    }
+struct SUnionQuery {
+    const DataBase& database;
+    std::span<const std::string> keys;
+};
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
+class SUnionHandler {
+public:
+    static constexpr std::string_view kName = "SUNION";
+
+    [[nodiscard]] static std::variant<SUnionQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    ) {
         if (args.empty()) {
             return Result::Error("wrong number of arguments");
         }
 
-        return database.Sunion(args);
+        return SUnionQuery{database, args};
     }
+
+    [[nodiscard]] static Result Handle(const SUnionQuery& message);
 };
 
-class SInterCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "SINTER";
-    }
+struct SInterQuery {
+    const DataBase& database;
+    std::string key;
+    std::span<const std::string> another_keys;
+};
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
+class SInterHandler {
+public:
+    static constexpr std::string_view kName = "SINTER";
+
+    [[nodiscard]] static std::variant<SInterQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    ) {
         if (args.empty()) {
             return Result::Error("wrong number of arguments");
         }
 
-        return database.Sinter(args[0], args.subspan(1));
+        return SInterQuery{database, args[0], args.subspan(1)};
     }
+
+    [[nodiscard]] static Result Handle(const SInterQuery& message);
 };

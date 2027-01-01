@@ -1,6 +1,6 @@
 #pragma once
 
-#include <commands/command_interface.hpp>
+#include <handlers/operation_adapter.hpp>
 #include <database/database.hpp>
 
 #include <string>
@@ -8,74 +8,92 @@
 #include <span>
 #include <cctype>
 
-class SetCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "SET";
-    }
+struct SetCommand {
+    DataBase& database;
+    std::string key;
+    std::string value;
+};
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override 
-    {
+class SetHandler {
+public:
+    static constexpr std::string_view kName = "SET";
+
+    [[nodiscard]] static std::variant<SetCommand, Result> Parse(
+        DataBase& database, std::span<const std::string> args
+    ) {
         if (args.size() != 2) {
             return Result::Error("wrong number of arguments");
         }
 
-        return database.Set(args[0], args[1]);
+        return SetCommand{database, args[0], args[1]};
     }
+
+    [[nodiscard]] static Result Handle(const SetCommand& message);
 };
 
-class GetCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "GET";
-    }
+struct GetQuery {
+    const DataBase& database;
+    std::string key;
+};
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override 
-    {
+class GetHandler {
+public:
+    static constexpr std::string_view kName = "GET";
+
+    [[nodiscard]] static std::variant<GetQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    ) {
         if (args.size() != 1) {
             return Result::Error("wrong number of arguments");
         }
 
-        return database.Get(args[0]);
+        return GetQuery{database, args[0]};
     }
+
+    [[nodiscard]] static Result Handle(const GetQuery& message);
 };
 
-class StrLenCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "STRLEN";
-    }
+struct StrLenQuery {
+    const DataBase& database;
+    std::string key;
+};
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override 
-    {
+class StrLenHandler {
+public:
+    static constexpr std::string_view kName = "STRLEN";
+
+    [[nodiscard]] static std::variant<StrLenQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    ) {
         if (args.size() != 1) {
             return Result::Error("wrong number of arguments");
         }
 
-        return database.Strlen(args[0]);
+        return StrLenQuery{database, args[0]};
     }
+
+    [[nodiscard]] static Result Handle(const StrLenQuery& message);
 };
 
-class AppendCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "APPEND";
-    }
+struct AppendCommand {
+    DataBase& database;
+    std::string key;
+    std::string value;
+};
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override 
-    {
+class AppendHandler {
+public:
+    static constexpr std::string_view kName = "APPEND";
+
+    [[nodiscard]] static std::variant<AppendCommand, Result> Parse(
+        DataBase& database, std::span<const std::string> args
+    ) {
         if (args.size() != 2) {
             return Result::Error("wrong number of arguments");
         }
 
-        return database.Append(args[0], args[1]);
+        return AppendCommand{database, args[0], args[1]};
     }
+
+    [[nodiscard]] static Result Handle(const AppendCommand& message);
 };

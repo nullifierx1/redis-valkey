@@ -319,7 +319,7 @@ TEST(GeoParserHelpers, ParseSearchPrefixRejectsMalformedPrefix) {
 TEST(DataBasePrivate, FindItemReturnsExistingItemAndNullForMissing) {
     DataBaseTestAccess db;
 
-    ExpectDone(db.Set("key", "value"));
+    ExpectDone(SetHandler::Handle(SetCommand{db, "key", "value"}));
 
     EXPECT_NE(db.FindItem("key"), nullptr);
     EXPECT_EQ(db.FindItem("missing"), nullptr);
@@ -327,8 +327,8 @@ TEST(DataBasePrivate, FindItemReturnsExistingItemAndNullForMissing) {
 
 TEST(DataBasePrivate, ConstFindItemCleansExpiredItem) {
     DataBaseTestAccess db;
-    ExpectDone(db.Set("key", "value"));
-    ExpectInteger(db.Expire("key", 0), 1);
+    ExpectDone(SetHandler::Handle(SetCommand{db, "key", "value"}));
+    ExpectInteger(ExpireHandler::Handle(ExpireCommand{db, "key", 0}), 1);
 
     const DataBaseTestAccess& const_db = db;
     EXPECT_EQ(const_db.FindItem("key"), nullptr);
@@ -342,29 +342,29 @@ TEST(DataBasePrivate, GetOrCreateValueCreatesRequestedType) {
 
     ASSERT_NE(value, nullptr);
     EXPECT_TRUE(value->data.empty());
-    ExpectString(db.Type("list"), "list");
+    ExpectString(TypeHandler::Handle(TypeQuery{db, "list"}), "list");
 }
 
 TEST(DataBasePrivate, GetOrCreateValueReturnsNullForWrongExistingType) {
     DataBaseTestAccess db;
 
-    ExpectDone(db.Set("key", "value"));
+    ExpectDone(SetHandler::Handle(SetCommand{db, "key", "value"}));
 
     EXPECT_EQ(db.GetOrCreateValue<ListValue>("key"), nullptr);
-    ExpectString(db.Type("key"), "string");
+    ExpectString(TypeHandler::Handle(TypeQuery{db, "key"}), "string");
 }
 
 TEST(DataBasePrivate, GetOrCreateValueRecreatesExpiredKey) {
     DataBaseTestAccess db;
 
-    ExpectDone(db.Set("key", "value"));
-    ExpectInteger(db.Expire("key", 0), 1);
+    ExpectDone(SetHandler::Handle(SetCommand{db, "key", "value"}));
+    ExpectInteger(ExpireHandler::Handle(ExpireCommand{db, "key", 0}), 1);
 
     auto* set = db.GetOrCreateValue<SetValue>("key");
 
     ASSERT_NE(set, nullptr);
     EXPECT_TRUE(set->data.empty());
-    ExpectString(db.Type("key"), "set");
+    ExpectString(TypeHandler::Handle(TypeQuery{db, "key"}), "set");
 }
 
 TEST(DataBasePrivate, MakeRegexPatternTranslatesWildcardsAndEscapesRegexCharacters) {
@@ -464,15 +464,15 @@ TEST(DataBasePrivate, UsedMemoryGrowsWhenDataIsAdded) {
     DataBaseTestAccess db;
     const size_t empty_usage = db.UsedMemory();
 
-    ExpectDone(db.Set("key", std::string(128, 'x')));
+    ExpectDone(SetHandler::Handle(SetCommand{db, "key", std::string(128, 'x')}));
 
     EXPECT_GT(db.UsedMemory(), empty_usage);
 }
 
 TEST(DataBasePrivate, UsedMemoryCleansExpiredKeys) {
     DataBaseTestAccess db;
-    ExpectDone(db.Set("key", "value"));
-    ExpectInteger(db.Expire("key", 0), 1);
+    ExpectDone(SetHandler::Handle(SetCommand{db, "key", "value"}));
+    ExpectInteger(ExpireHandler::Handle(ExpireCommand{db, "key", 0}), 1);
 
     static_cast<void>(db.UsedMemory());
 

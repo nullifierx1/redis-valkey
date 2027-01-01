@@ -1,7 +1,6 @@
 #pragma once
 
-#include <commands/command_interface.hpp>
-#include <commands/query_interface.hpp>
+#include <handlers/operation_adapter.hpp>
 #include <database/database.hpp>
 #include <handlers/parser.hpp>
 
@@ -10,7 +9,6 @@
 #include <string_view>
 #include <unordered_map>
 #include <vector>
-#include <variant>
 
 class CommandHandler {
 public:
@@ -20,19 +18,19 @@ public:
         const ParsedCommand& command
     ) const;
 
+    [[nodiscard]] bool Register(std::unique_ptr<IOperationAdapter> operation) {
+        if (!operation) return false;
+        auto name = ToUpper(operation->Name());
+        return commands_.try_emplace(std::move(name), std::move(operation)).second;
+    }
+
 private:
-    using Operation = std::variant<std::unique_ptr<ICommand>, std::unique_ptr<IQuery>>;
+    using Operation = std::unique_ptr<IOperationAdapter>;
 
     struct CommandLookup {
         const Operation* command = nullptr;
         size_t args_start = 0;
     };
-
-    template <typename OperationType>
-    void Add(std::unique_ptr<OperationType> operation) {
-        auto name = ToUpper(operation->Name());
-        commands_.emplace(std::move(name), std::move(operation));
-    }
 
     CommandLookup FindCommand(
         const std::vector<std::string>& tokens
