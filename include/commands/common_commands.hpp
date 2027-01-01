@@ -59,24 +59,23 @@ inline std::optional<size_t> ParseMemorySize(const std::string& text) {
 
 } // namespace common_detail
 
+// Bounds assume average hash lookup and bounded key/member comparisons.
+// D: database keys, N: elements across involved values, K: arguments or returned elements.
+// M: geo matches, B: bytes copied or parsed, P: optional full memory-budget scan.
+
 struct ExistsQuery {
     const DataBase& database;
     std::span<const std::string> keys;
 };
 
+// Complexity: O(K).
 class ExistsHandler {
 public:
     static constexpr std::string_view kName = "EXISTS";
 
     [[nodiscard]] static std::variant<ExistsQuery, Result> Parse(
         const DataBase& database, std::span<const std::string> args
-    ) {
-        if (args.empty()) {
-            return Result::Error("wrong number of arguments");
-        }
-
-        return ExistsQuery{database, args};
-    }
+    );
 
     [[nodiscard]] static Result Handle(const ExistsQuery& message);
 };
@@ -86,19 +85,14 @@ struct TypeQuery {
     std::string key;
 };
 
+// Complexity: O(1).
 class TypeHandler {
 public:
     static constexpr std::string_view kName = "TYPE";
 
     [[nodiscard]] static std::variant<TypeQuery, Result> Parse(
         const DataBase& database, std::span<const std::string> args
-    ) {
-        if (args.size() != 1) {
-            return Result::Error("wrong number of arguments");
-        }
-
-        return TypeQuery{database, args[0]};
-    }
+    );
 
     [[nodiscard]] static Result Handle(const TypeQuery& message);
 };
@@ -108,19 +102,14 @@ struct DelCommand {
     std::span<const std::string> keys;
 };
 
+// Complexity: O(K + N) including destruction of removed values.
 class DelHandler {
 public:
     static constexpr std::string_view kName = "DEL";
 
     [[nodiscard]] static std::variant<DelCommand, Result> Parse(
         DataBase& database, std::span<const std::string> args
-    ) {
-        if (args.empty()) {
-            return Result::Error("wrong number of arguments");
-        }
-
-        return DelCommand{database, args};
-    }
+    );
 
     [[nodiscard]] static Result Handle(const DelCommand& message);
 };
@@ -129,19 +118,14 @@ struct DbSizeQuery {
     const DataBase& database;
 };
 
+// Complexity: O(D).
 class DbSizeHandler {
 public:
     static constexpr std::string_view kName = "DBSIZE";
 
     [[nodiscard]] static std::variant<DbSizeQuery, Result> Parse(
         const DataBase& database, std::span<const std::string> args
-    ) {
-        if (!args.empty()) {
-            return Result::Error("wrong number of arguments");
-        }
-
-        return DbSizeQuery{database};
-    }
+    );
 
     [[nodiscard]] static Result Handle(const DbSizeQuery& message);
 };
@@ -150,19 +134,14 @@ struct FlushDbCommand {
     DataBase& database;
 };
 
+// Complexity: O(D + N).
 class FlushDbHandler {
 public:
     static constexpr std::string_view kName = "FLUSHDB";
 
     [[nodiscard]] static std::variant<FlushDbCommand, Result> Parse(
         DataBase& database, std::span<const std::string> args
-    ) {
-        if (!args.empty()) {
-            return Result::Error("wrong number of arguments");
-        }
-
-        return FlushDbCommand{database};
-    }
+    );
 
     [[nodiscard]] static Result Handle(const FlushDbCommand& message);
 };
@@ -172,19 +151,14 @@ struct KeysQuery {
     std::string pattern;
 };
 
+// Complexity: O(D + B + R), where R is total regex matching cost.
 class KeysHandler {
 public:
     static constexpr std::string_view kName = "KEYS";
 
     [[nodiscard]] static std::variant<KeysQuery, Result> Parse(
         const DataBase& database, std::span<const std::string> args
-    ) {
-        if (args.size() != 1) {
-            return Result::Error("wrong number of arguments");
-        }
-
-        return KeysQuery{database, args[0]};
-    }
+    );
 
     [[nodiscard]] static Result Handle(const KeysQuery& message);
 };
@@ -195,24 +169,14 @@ struct ExpireCommand {
     int64_t seconds;
 };
 
+// Complexity: O(1), or O(N) if the value is deleted.
 class ExpireHandler {
 public:
     static constexpr std::string_view kName = "EXPIRE";
 
     [[nodiscard]] static std::variant<ExpireCommand, Result> Parse(
         DataBase& database, std::span<const std::string> args
-    ) {
-        if (args.size() != 2) {
-            return Result::Error("wrong number of arguments");
-        }
-
-        auto seconds = common_detail::ParseSeconds(args[1]);
-        if (!seconds.has_value()) {
-            return Result::Error("invalid expire time");
-        }
-
-        return ExpireCommand{database, args[0], seconds.value()};
-    }
+    );
 
     [[nodiscard]] static Result Handle(const ExpireCommand& message);
 };
@@ -222,19 +186,14 @@ struct TtlQuery {
     std::string key;
 };
 
+// Complexity: O(1).
 class TtlHandler {
 public:
     static constexpr std::string_view kName = "TTL";
 
     [[nodiscard]] static std::variant<TtlQuery, Result> Parse(
         const DataBase& database, std::span<const std::string> args
-    ) {
-        if (args.size() != 1) {
-            return Result::Error("wrong number of arguments");
-        }
-
-        return TtlQuery{database, args[0]};
-    }
+    );
 
     [[nodiscard]] static Result Handle(const TtlQuery& message);
 };
@@ -244,19 +203,14 @@ struct MemoryUsageQuery {
     std::string key;
 };
 
+// Complexity: O(N).
 class MemoryUsageHandler {
 public:
     static constexpr std::string_view kName = "MEMORY USAGE";
 
     [[nodiscard]] static std::variant<MemoryUsageQuery, Result> Parse(
         const DataBase& database, std::span<const std::string> args
-    ) {
-        if (args.size() != 1) {
-            return Result::Error("wrong number of arguments");
-        }
-
-        return MemoryUsageQuery{database, args[0]};
-    }
+    );
 
     [[nodiscard]] static Result Handle(const MemoryUsageQuery& message);
 };
@@ -266,28 +220,14 @@ struct ConfigSetCommand {
     size_t bytes;
 };
 
+// Complexity: O(B) for parsing the size.
 class ConfigSetHandler {
 public:
     static constexpr std::string_view kName = "CONFIG SET";
 
     [[nodiscard]] static std::variant<ConfigSetCommand, Result> Parse(
         DataBase& database, std::span<const std::string> args
-    ) {
-        if (args.size() != 2) {
-            return Result::Error("wrong number of arguments");
-        }
-
-        if (args[0] != "maxmemory") {
-            return Result::Error("unsupported config parameter");
-        }
-
-        auto bytes = common_detail::ParseMemorySize(args[1]);
-        if (!bytes.has_value()) {
-            return Result::Error("invalid maxmemory value");
-        }
-
-        return ConfigSetCommand{database, bytes.value()};
-    }
+    );
 
     [[nodiscard]] static Result Handle(const ConfigSetCommand& message);
 };
@@ -296,23 +236,14 @@ struct ConfigGetQuery {
     const DataBase& database;
 };
 
+// Complexity: O(1).
 class ConfigGetHandler {
 public:
     static constexpr std::string_view kName = "CONFIG GET";
 
     [[nodiscard]] static std::variant<ConfigGetQuery, Result> Parse(
         const DataBase& database, std::span<const std::string> args
-    ) {
-        if (args.size() != 1) {
-            return Result::Error("wrong number of arguments");
-        }
-
-        if (args[0] != "maxmemory") {
-            return Result::Error("unsupported config parameter");
-        }
-
-        return ConfigGetQuery{database};
-    }
+    );
 
     [[nodiscard]] static Result Handle(const ConfigGetQuery& message);
 };

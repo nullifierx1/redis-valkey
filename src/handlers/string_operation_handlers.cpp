@@ -65,3 +65,43 @@ Result AppendHandler::Handle(const AppendCommand& message) {
     string_value->data.append(value);
     return Result::Integer(static_cast<int64_t>(string_value->data.size()));
 }
+
+std::variant<SetCommand, Result> SetHandler::Parse(
+    DataBase& database, std::span<const std::string> args
+) {
+    if (args.size() != 2) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    return SetCommand{database, args[0], args[1]};
+}
+
+std::variant<GetQuery, Result> GetHandler::Parse(
+    const DataBase& database, std::span<const std::string> args
+) {
+    if (args.size() != 1) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    return GetQuery{database, args[0]};
+}
+
+std::variant<StrLenQuery, Result> StrLenHandler::Parse(
+    const DataBase& database, std::span<const std::string> args
+) {
+    if (args.size() != 1) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    return StrLenQuery{database, args[0]};
+}
+
+std::variant<AppendCommand, Result> AppendHandler::Parse(
+    DataBase& database, std::span<const std::string> args
+) {
+    if (args.size() != 2) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    return AppendCommand{database, args[0], args[1]};
+}

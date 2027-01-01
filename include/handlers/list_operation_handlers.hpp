@@ -8,6 +8,11 @@
 #include <string_view>
 #include <type_traits>
 
+// Bounds assume average hash lookup and bounded key/member comparisons.
+// D: database keys, N: elements across involved values, K: arguments or returned elements.
+// M: geo matches, B: bytes copied or parsed, P: optional full memory-budget scan.
+
+// LPUSH / RPUSH: O(N + K + B + P), including the copy of the existing list.
 template <typename Command>
 class ListPushHandler {
     static_assert(std::is_same_v<Command, LPushCommand> ||
@@ -19,58 +24,22 @@ public:
 
     [[nodiscard]] static std::variant<Command, Result> Parse(
         DataBase& database, std::span<const std::string> args
-    ) {
-        if (args.size() < 2) return Result::Error("wrong number of arguments");
-        return Command{database, args.front(), args.subspan(1)};
-    }
+    );
 
-    [[nodiscard]] static Result Handle(const Command& command) {
-        ListValue next;
-        if (const auto* stored = command.database.ReadItem(command.key)) {
-            const auto* list = std::get_if<ListValue>(&stored->value);
-            if (!list) return Result::Error("wrong type");
-            next = *list;
-        }
-
-        for (const auto& value : command.values) {
-            if constexpr (std::is_same_v<Command, LPushCommand>) {
-                next.data.push_front(value);
-            } else {
-                next.data.push_back(value);
-            }
-        }
-
-        const auto length = static_cast<int64_t>(next.data.size());
-        const auto status = command.database.WriteValue(
-            command.key, Value{std::move(next)}, DataBase::ExpirationPolicy::Preserve
-        );
-        if (status == DataBase::WriteStatus::OutOfMemory) {
-            return Result::Error("OOM command not allowed when used memory > 'maxmemory'");
-        }
-        return Result::Integer(length);
-    }
+    [[nodiscard]] static Result Handle(const Command& command);
 };
 
 using LPushHandler = ListPushHandler<LPushCommand>;
 using RPushHandler = ListPushHandler<RPushCommand>;
 
+// Complexity: O(1).
 class LLenHandler {
 public:
     static constexpr std::string_view kName = "LLEN";
 
     [[nodiscard]] static std::variant<LLenQuery, Result> Parse(
         const DataBase& database, std::span<const std::string> args
-    ) {
-        if (args.size() != 1) return Result::Error("wrong number of arguments");
-        return LLenQuery{database, args.front()};
-    }
+    );
 
-    [[nodiscard]] static Result Handle(const LLenQuery& query) {
-        const auto* value = query.database.ReadItem(query.key);
-        if (!value) return Result::Integer(0);
-
-        const auto* list = std::get_if<ListValue>(&value->value);
-        if (!list) return Result::Error("wrong type");
-        return Result::Integer(static_cast<int64_t>(list->data.size()));
-    }
+    [[nodiscard]] static Result Handle(const LLenQuery& query);
 };

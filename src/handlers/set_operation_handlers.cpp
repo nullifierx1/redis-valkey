@@ -209,3 +209,93 @@ Result SInterHandler::Handle(const SInterQuery& message) {
 
     return Result::Array(std::vector<std::string>(result.begin(), result.end()));
 }
+
+std::variant<SAddCommand, Result> SAddHandler::Parse(
+    DataBase& database, std::span<const std::string> args
+) {
+    if (args.size() < 2) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    return SAddCommand{database, args[0], args.subspan(1)};
+}
+
+std::variant<SMembersQuery, Result> SMembersHandler::Parse(
+    const DataBase& database, std::span<const std::string> args
+) {
+    if (args.size() != 1) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    return SMembersQuery{database, args[0]};
+}
+
+std::variant<SCardQuery, Result> SCardHandler::Parse(
+    const DataBase& database, std::span<const std::string> args
+) {
+    if (args.size() != 1) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    return SCardQuery{database, args[0]};
+}
+
+std::variant<SIsMemberQuery, Result> SIsMemberHandler::Parse(
+    const DataBase& database, std::span<const std::string> args
+) {
+    if (args.size() != 2) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    return SIsMemberQuery{database, args[0], args[1]};
+}
+
+std::variant<SRemCommand, Result> SRemHandler::Parse(
+    DataBase& database, std::span<const std::string> args
+) {
+    if (args.size() < 2) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    return SRemCommand{database, args[0], args.subspan(1)};
+}
+
+std::variant<SMoveCommand, Result> SMoveHandler::Parse(
+    DataBase& database, std::span<const std::string> args
+) {
+    if (args.size() != 3) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    return SMoveCommand{database, args[0], args[1], args[2]};
+}
+
+std::variant<SDiffQuery, Result> SDiffHandler::Parse(
+    const DataBase& database, std::span<const std::string> args
+) {
+    if (args.empty()) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    return SDiffQuery{database, args[0], args.subspan(1)};
+}
+
+std::variant<SUnionQuery, Result> SUnionHandler::Parse(
+    const DataBase& database, std::span<const std::string> args
+) {
+    if (args.empty()) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    return SUnionQuery{database, args};
+}
+
+std::variant<SInterQuery, Result> SInterHandler::Parse(
+    const DataBase& database, std::span<const std::string> args
+) {
+    if (args.empty()) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    return SInterQuery{database, args[0], args.subspan(1)};
+}

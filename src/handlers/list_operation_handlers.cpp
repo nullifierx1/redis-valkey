@@ -1,3 +1,4 @@
+#include <handlers/list_operation_handlers.hpp>
 #include <commands/list_commands.hpp>
 #include <algorithm>
 #include <types/result.hpp>
@@ -167,3 +168,159 @@ Result LRangeHandler::Handle(const LRangeQuery& message) {
 
     return Result::Array(std::vector<std::string>(begin, end));
 }
+
+std::variant<LIndexQuery, Result> LIndexHandler::Parse(
+    const DataBase& database, std::span<const std::string> args
+) {
+    if (args.size() != 2) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    auto index = list_detail::ParseIndex(args[1]);
+    if (!index.has_value()) {
+        return Result::Error("invalid index");
+    }
+
+    return LIndexQuery{database, args[0], index.value()};
+}
+
+std::variant<LSetCommand, Result> LSetHandler::Parse(
+    DataBase& database, std::span<const std::string> args
+) {
+    if (args.size() != 3) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    auto index = list_detail::ParseIndex(args[1]);
+    if (!index.has_value()) {
+        return Result::Error("invalid index");
+    }
+
+    return LSetCommand{database, args[0], index.value(), args[2]};
+}
+
+std::variant<LPopCommand, Result> LPopHandler::Parse(
+    DataBase& database, std::span<const std::string> args
+) {
+    if (args.size() != 1 && args.size() != 2) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    if (args.size() == 1) {
+        return LPopCommand{database, args[0], std::nullopt};
+    }
+
+    auto count = list_detail::ParseCount(args[1]);
+    if (!count.has_value()) {
+        return Result::Error("invalid count");
+    }
+
+    return LPopCommand{database, args[0], count};
+}
+
+std::variant<RPopCommand, Result> RPopHandler::Parse(
+    DataBase& database, std::span<const std::string> args
+) {
+    if (args.size() != 1 && args.size() != 2) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    if (args.size() == 1) {
+        return RPopCommand{database, args[0], std::nullopt};
+    }
+
+    auto count = list_detail::ParseCount(args[1]);
+    if (!count.has_value()) {
+        return Result::Error("invalid count");
+    }
+
+    return RPopCommand{database, args[0], count};
+}
+
+std::variant<LInsertCommand, Result> LInsertHandler::Parse(
+    DataBase& database, std::span<const std::string> args
+) {
+    if (args.size() != 4) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    auto insert_before = list_detail::ParseInsertPosition(args[1]);
+    if (!insert_before.has_value()) {
+        return Result::Error("invalid insert position");
+    }
+
+    return LInsertCommand{database, args[0], insert_before.value(),
+        args[2], args[3]};
+}
+
+std::variant<LRangeQuery, Result> LRangeHandler::Parse(
+    const DataBase& database, std::span<const std::string> args
+) {
+    if (args.size() != 3) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    auto start = list_detail::ParseIndex(args[1]);
+    auto stop = list_detail::ParseIndex(args[2]);
+
+    if (!start.has_value() || !stop.has_value()) {
+        return Result::Error("invalid index");
+    }
+
+    return LRangeQuery{database, args[0], start.value(), stop.value()};
+}
+
+template <typename Command>
+std::variant<Command, Result> ListPushHandler<Command>::Parse(
+    DataBase& database, std::span<const std::string> args
+) {
+    if (args.size() < 2) return Result::Error("wrong number of arguments");
+    return Command{database, args.front(), args.subspan(1)};
+}
+
+template <typename Command>
+Result ListPushHandler<Command>::Handle(const Command& command) {
+    ListValue next;
+    if (const auto* stored = command.database.ReadItem(command.key)) {
+        const auto* list = std::get_if<ListValue>(&stored->value);
+        if (!list) return Result::Error("wrong type");
+        next = *list;
+    }
+
+    for (const auto& value : command.values) {
+        if constexpr (std::is_same_v<Command, LPushCommand>) {
+            next.data.push_front(value);
+        } else {
+            next.data.push_back(value);
+        }
+    }
+
+    const auto length = static_cast<int64_t>(next.data.size());
+    const auto status = command.database.WriteValue(
+        command.key, Value{std::move(next)}, DataBase::ExpirationPolicy::Preserve
+    );
+    if (status == DataBase::WriteStatus::OutOfMemory) {
+        return Result::Error("OOM command not allowed when used memory > 'maxmemory'");
+    }
+    return Result::Integer(length);
+}
+
+std::variant<LLenQuery, Result> LLenHandler::Parse(
+    const DataBase& database, std::span<const std::string> args
+) {
+    if (args.size() != 1) return Result::Error("wrong number of arguments");
+    return LLenQuery{database, args.front()};
+}
+
+Result LLenHandler::Handle(const LLenQuery& query) {
+    const auto* value = query.database.ReadItem(query.key);
+    if (!value) return Result::Integer(0);
+
+    const auto* list = std::get_if<ListValue>(&value->value);
+    if (!list) return Result::Error("wrong type");
+    return Result::Integer(static_cast<int64_t>(list->data.size()));
+}
+
+template class ListPushHandler<LPushCommand>;
+
+template class ListPushHandler<RPushCommand>;

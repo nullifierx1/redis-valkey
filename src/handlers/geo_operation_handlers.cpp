@@ -319,3 +319,54 @@ Result GeoSearchStoreHandler::Handle(const GeoSearchStoreCommand& message) {
 
     return Result::Integer(static_cast<int64_t>(matches.size()));
 }
+
+std::variant<GeoAddCommand, Result> GeoAddHandler::Parse(
+    DataBase& database, std::span<const std::string> args
+) {
+    if (args.size() < 4 || args.size() % 3 != 1) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    return GeoAddCommand{database, args[0], args.subspan(1)};
+}
+
+std::variant<GeoPosQuery, Result> GeoPosHandler::Parse(
+    const DataBase& database, std::span<const std::string> args
+) {
+    if (args.size() < 2) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    return GeoPosQuery{database, args[0], args.subspan(1)};
+}
+
+std::variant<GeoDistQuery, Result> GeoDistHandler::Parse(
+    const DataBase& database, std::span<const std::string> args
+) {
+    if (args.size() != 3 && args.size() != 4) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    const std::string unit = args.size() == 4 ? args[3] : "m";
+    return GeoDistQuery{database, args[0], args[1], args[2], unit};
+}
+
+std::variant<GeoSearchQuery, Result> GeoSearchHandler::Parse(
+    const DataBase& database, std::span<const std::string> args
+) {
+    if (args.empty()) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    return GeoSearchQuery{database, args[0], args.subspan(1)};
+}
+
+std::variant<GeoSearchStoreCommand, Result> GeoSearchStoreHandler::Parse(
+    DataBase& database, std::span<const std::string> args
+) {
+    if (args.size() < 8) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    return GeoSearchStoreCommand{database, args[0], args[1], args.subspan(2)};
+}

@@ -154,3 +154,131 @@ Result ConfigGetHandler::Handle(const ConfigGetQuery& message) {
 
     return Result::Integer(static_cast<int64_t>(database.MemoryLimit()));
 }
+
+std::variant<ExistsQuery, Result> ExistsHandler::Parse(
+    const DataBase& database, std::span<const std::string> args
+) {
+    if (args.empty()) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    return ExistsQuery{database, args};
+}
+
+std::variant<TypeQuery, Result> TypeHandler::Parse(
+    const DataBase& database, std::span<const std::string> args
+) {
+    if (args.size() != 1) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    return TypeQuery{database, args[0]};
+}
+
+std::variant<DelCommand, Result> DelHandler::Parse(
+    DataBase& database, std::span<const std::string> args
+) {
+    if (args.empty()) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    return DelCommand{database, args};
+}
+
+std::variant<DbSizeQuery, Result> DbSizeHandler::Parse(
+    const DataBase& database, std::span<const std::string> args
+) {
+    if (!args.empty()) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    return DbSizeQuery{database};
+}
+
+std::variant<FlushDbCommand, Result> FlushDbHandler::Parse(
+    DataBase& database, std::span<const std::string> args
+) {
+    if (!args.empty()) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    return FlushDbCommand{database};
+}
+
+std::variant<KeysQuery, Result> KeysHandler::Parse(
+    const DataBase& database, std::span<const std::string> args
+) {
+    if (args.size() != 1) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    return KeysQuery{database, args[0]};
+}
+
+std::variant<ExpireCommand, Result> ExpireHandler::Parse(
+    DataBase& database, std::span<const std::string> args
+) {
+    if (args.size() != 2) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    auto seconds = common_detail::ParseSeconds(args[1]);
+    if (!seconds.has_value()) {
+        return Result::Error("invalid expire time");
+    }
+
+    return ExpireCommand{database, args[0], seconds.value()};
+}
+
+std::variant<TtlQuery, Result> TtlHandler::Parse(
+    const DataBase& database, std::span<const std::string> args
+) {
+    if (args.size() != 1) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    return TtlQuery{database, args[0]};
+}
+
+std::variant<MemoryUsageQuery, Result> MemoryUsageHandler::Parse(
+    const DataBase& database, std::span<const std::string> args
+) {
+    if (args.size() != 1) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    return MemoryUsageQuery{database, args[0]};
+}
+
+std::variant<ConfigSetCommand, Result> ConfigSetHandler::Parse(
+    DataBase& database, std::span<const std::string> args
+) {
+    if (args.size() != 2) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    if (args[0] != "maxmemory") {
+        return Result::Error("unsupported config parameter");
+    }
+
+    auto bytes = common_detail::ParseMemorySize(args[1]);
+    if (!bytes.has_value()) {
+        return Result::Error("invalid maxmemory value");
+    }
+
+    return ConfigSetCommand{database, bytes.value()};
+}
+
+std::variant<ConfigGetQuery, Result> ConfigGetHandler::Parse(
+    const DataBase& database, std::span<const std::string> args
+) {
+    if (args.size() != 1) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    if (args[0] != "maxmemory") {
+        return Result::Error("unsupported config parameter");
+    }
+
+    return ConfigGetQuery{database};
+}
