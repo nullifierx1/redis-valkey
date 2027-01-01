@@ -336,3 +336,22 @@ TEST(CommandArgumentEquivalenceClasses, KnownCommandsRejectMissingAndExtraArgume
         ExpectError(handler.Execute(db, parser.Parse(line)), "wrong number of arguments");
     }
 }
+
+TEST(CommandHandler, ListQueriesReadOnlyTheSelectedDatabase) {
+    CommandHandler handler;
+    Parser parser;
+    DataBase first;
+    DataBase second;
+    std::vector<std::string> writes;
+    first.AddWriteObserver([&writes](const std::string& key) { writes.push_back(key); });
+
+    ExpectInteger(handler.Execute(first, parser.Parse("LPUSH items a b")), 2);
+    ExpectInteger(handler.Execute(second, parser.Parse("RPUSH items c")), 1);
+    ExpectInteger(handler.Execute(first, parser.Parse("llen items")), 2);
+    ExpectInteger(handler.Execute(second, parser.Parse("LLEN items")), 1);
+    first.SetMemoryLimit(1);
+    ExpectError(handler.Execute(first, parser.Parse("RPUSH items rejected")),
+                "OOM command not allowed when used memory > 'maxmemory'");
+    ExpectInteger(handler.Execute(first, parser.Parse("LLEN items")), 2);
+    EXPECT_EQ(writes, Args({"items"}));
+}

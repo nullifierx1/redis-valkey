@@ -7,32 +7,32 @@
 TEST(GeoCommands, GeoAddAddsAndUpdatesMembers) {
     DataBase db;
 
-    ExpectInteger(db.Geoadd("Sicily", Args({
+    ExpectInteger(GeoAddHandler::Handle(GeoAddCommand{db, "Sicily", Args({
         "13.361389", "38.115556", "Palermo",
         "15.087269", "37.502669", "Catania"
-    })), 2);
+    })}), 2);
 
-    ExpectInteger(db.Geoadd("Sicily", Args({
+    ExpectInteger(GeoAddHandler::Handle(GeoAddCommand{db, "Sicily", Args({
         "13.361389", "38.115556", "Palermo"
-    })), 0);
-    ExpectString(db.Type("Sicily"), "geo");
+    })}), 0);
+    ExpectString(TypeHandler::Handle(TypeQuery{db, "Sicily"}), "geo");
 }
 
 TEST(GeoCommands, GeoAddRejectsInvalidCoordinatesAndWrongType) {
     DataBase db;
 
     ExpectError(
-        db.Geoadd("bad", Args({"abc", "38.115556", "Palermo"})),
+        GeoAddHandler::Handle(GeoAddCommand{db, "bad", Args({"abc", "38.115556", "Palermo"})}),
         "invalid longitude or latitude"
     );
     ExpectError(
-        db.Geoadd("bad", Args({"13.361389", "90", "Palermo"})),
+        GeoAddHandler::Handle(GeoAddCommand{db, "bad", Args({"13.361389", "90", "Palermo"})}),
         "invalid longitude or latitude"
     );
 
-    ExpectDone(db.Set("plain", "value"));
+    ExpectDone(SetHandler::Handle(SetCommand{db, "plain", "value"}));
     ExpectError(
-        db.Geoadd("plain", Args({"13.361389", "38.115556", "Palermo"})),
+        GeoAddHandler::Handle(GeoAddCommand{db, "plain", Args({"13.361389", "38.115556", "Palermo"})}),
         "wrong type"
     );
 }
@@ -40,25 +40,25 @@ TEST(GeoCommands, GeoAddRejectsInvalidCoordinatesAndWrongType) {
 TEST(GeoCommands, GeoAddWrongTypeWinsOverMaxMemoryLimit) {
     DataBase db;
 
-    ExpectDone(db.Set("plain", "value"));
-    ExpectDone(db.ConfigSetMaxMemory(1));
+    ExpectDone(SetHandler::Handle(SetCommand{db, "plain", "value"}));
+    ExpectDone(ConfigSetHandler::Handle(ConfigSetCommand{db, 1}));
 
     ExpectError(
-        db.Geoadd("plain", Args({"13.361389", "38.115556", "Palermo"})),
+        GeoAddHandler::Handle(GeoAddCommand{db, "plain", Args({"13.361389", "38.115556", "Palermo"})}),
         "wrong type"
     );
-    ExpectString(db.Get("plain"), "value");
+    ExpectString(GetHandler::Handle(GetQuery{db, "plain"}), "value");
 }
 
 TEST(GeoCommands, GeoPosReturnsCoordinatesForEachRequestedMember) {
     DataBase db;
-    ExpectInteger(db.Geoadd("Sicily", Args({
+    ExpectInteger(GeoAddHandler::Handle(GeoAddCommand{db, "Sicily", Args({
         "13.361389", "38.115556", "Palermo",
         "15.087269", "37.502669", "Catania"
-    })), 2);
+    })}), 2);
 
     const auto positions = ExpectGeoPositions(
-        db.Geopos("Sicily", Args({"Palermo", "Missing", "Catania"})),
+        GeoPosHandler::Handle(GeoPosQuery{db, "Sicily", Args({"Palermo", "Missing", "Catania"})}),
         3
     );
 
@@ -75,7 +75,7 @@ TEST(GeoCommands, GeoPosMissingKeyReturnsNilForEachRequestedMember) {
     DataBase db;
 
     const auto positions = ExpectGeoPositions(
-        db.Geopos("missing", Args({"Palermo", "Catania"})),
+        GeoPosHandler::Handle(GeoPosQuery{db, "missing", Args({"Palermo", "Catania"})}),
         2
     );
     EXPECT_FALSE(positions.values[0].has_value());
@@ -84,95 +84,95 @@ TEST(GeoCommands, GeoPosMissingKeyReturnsNilForEachRequestedMember) {
 
 TEST(GeoCommands, GeoDistMatchesValkeyWithinSmallMeterEpsilon) {
     DataBase db;
-    ExpectInteger(db.Geoadd("Sicily", Args({
+    ExpectInteger(GeoAddHandler::Handle(GeoAddCommand{db, "Sicily", Args({
         "13.361389", "38.115556", "Palermo",
         "15.087269", "37.502669", "Catania"
-    })), 2);
+    })}), 2);
 
     constexpr double kEpsilonMeters = 10.0;
 
     ExpectDistanceMetersNear(
-        db.Geodist("Sicily", "Palermo", "Catania", "m"),
+        GeoDistHandler::Handle(GeoDistQuery{db, "Sicily", "Palermo", "Catania", "m"}),
         166274.1516,
         kEpsilonMeters
     );
     ExpectDistanceMetersNear(
-        db.Geodist("Sicily", "Palermo", "Catania", "km"),
+        GeoDistHandler::Handle(GeoDistQuery{db, "Sicily", "Palermo", "Catania", "km"}),
         166274.1516,
         kEpsilonMeters,
         1000.0
     );
     ExpectDistanceMetersNear(
-        db.Geodist("Sicily", "Palermo", "Catania", "mi"),
+        GeoDistHandler::Handle(GeoDistQuery{db, "Sicily", "Palermo", "Catania", "mi"}),
         166274.1516,
         kEpsilonMeters,
         1609.344
     );
     ExpectDistanceMetersNear(
-        db.Geodist("Sicily", "Palermo", "Catania", "ft"),
+        GeoDistHandler::Handle(GeoDistQuery{db, "Sicily", "Palermo", "Catania", "ft"}),
         166274.1516,
         kEpsilonMeters,
         0.3048
     );
-    ExpectNil(db.Geodist("Sicily", "Foo", "Bar", "m"));
+    ExpectNil(GeoDistHandler::Handle(GeoDistQuery{db, "Sicily", "Foo", "Bar", "m"}));
 }
 
 TEST(GeoCommands, GeoDistReturnsZeroForSameMember) {
     DataBase db;
-    ExpectInteger(db.Geoadd("Sicily", Args({
+    ExpectInteger(GeoAddHandler::Handle(GeoAddCommand{db, "Sicily", Args({
         "13.361389", "38.115556", "Palermo"
-    })), 1);
+    })}), 1);
 
-    ExpectDistanceMetersNear(db.Geodist("Sicily", "Palermo", "Palermo", "m"), 0.0, 0.0001);
+    ExpectDistanceMetersNear(GeoDistHandler::Handle(GeoDistQuery{db, "Sicily", "Palermo", "Palermo", "m"}), 0.0, 0.0001);
 }
 
 TEST(GeoCommands, GeoDistRejectsUnsupportedUnitAndWrongType) {
     DataBase db;
-    ExpectInteger(db.Geoadd("Sicily", Args({
+    ExpectInteger(GeoAddHandler::Handle(GeoAddCommand{db, "Sicily", Args({
         "13.361389", "38.115556", "Palermo",
         "15.087269", "37.502669", "Catania"
-    })), 2);
+    })}), 2);
 
-    ExpectError(db.Geodist("Sicily", "Palermo", "Catania", "yard"), "unsupported unit");
+    ExpectError(GeoDistHandler::Handle(GeoDistQuery{db, "Sicily", "Palermo", "Catania", "yard"}), "unsupported unit");
 
-    ExpectDone(db.Set("plain", "value"));
-    ExpectError(db.Geodist("plain", "Palermo", "Catania", "m"), "wrong type");
+    ExpectDone(SetHandler::Handle(SetCommand{db, "plain", "value"}));
+    ExpectError(GeoDistHandler::Handle(GeoDistQuery{db, "plain", "Palermo", "Catania", "m"}), "wrong type");
 }
 
 TEST(GeoCommands, GeoSearchFindsMembersInsideRadius) {
     DataBase db;
-    ExpectInteger(db.Geoadd("Sicily", Args({
+    ExpectInteger(GeoAddHandler::Handle(GeoAddCommand{db, "Sicily", Args({
         "13.361389", "38.115556", "Palermo",
         "15.087269", "37.502669", "Catania"
-    })), 2);
+    })}), 2);
 
     ExpectArray(
-        db.Geosearch("Sicily", Args({"FROMLONLAT", "15", "37", "BYRADIUS", "100", "km"})),
+        GeoSearchHandler::Handle(GeoSearchQuery{db, "Sicily", Args({"FROMLONLAT", "15", "37", "BYRADIUS", "100", "km"})}),
         {"Catania"}
     );
     ExpectArrayUnordered(
-        db.Geosearch("Sicily", Args({"FROMLONLAT", "15", "37", "BYRADIUS", "200", "km"})),
+        GeoSearchHandler::Handle(GeoSearchQuery{db, "Sicily", Args({"FROMLONLAT", "15", "37", "BYRADIUS", "200", "km"})}),
         {"Palermo", "Catania"}
     );
 }
 
 TEST(GeoCommands, GeoSearchSortsAndLimitsResults) {
     DataBase db;
-    ExpectInteger(db.Geoadd("Sicily", Args({
+    ExpectInteger(GeoAddHandler::Handle(GeoAddCommand{db, "Sicily", Args({
         "13.361389", "38.115556", "Palermo",
         "15.087269", "37.502669", "Catania"
-    })), 2);
+    })}), 2);
 
     ExpectArray(
-        db.Geosearch("Sicily", Args({
+        GeoSearchHandler::Handle(GeoSearchQuery{db, "Sicily", Args({
             "FROMLONLAT", "15", "37", "BYRADIUS", "200", "km", "ASC", "COUNT", "1"
-        })),
+        })}),
         {"Catania"}
     );
     ExpectArray(
-        db.Geosearch("Sicily", Args({
+        GeoSearchHandler::Handle(GeoSearchQuery{db, "Sicily", Args({
             "FROMLONLAT", "15", "37", "BYRADIUS", "200", "km", "DESC", "COUNT", "1"
-        })),
+        })}),
         {"Palermo"}
     );
 }
@@ -181,69 +181,69 @@ TEST(GeoCommands, GeoSearchRejectsInvalidValuesAndWrongType) {
     DataBase db;
 
     ExpectError(
-        db.Geosearch("Sicily", Args({"FROMLONLAT", "bad", "37", "BYRADIUS", "100", "km"})),
+        GeoSearchHandler::Handle(GeoSearchQuery{db, "Sicily", Args({"FROMLONLAT", "bad", "37", "BYRADIUS", "100", "km"})}),
         "invalid longitude or latitude"
     );
     ExpectError(
-        db.Geosearch("Sicily", Args({"FROMLONLAT", "15", "90", "BYRADIUS", "100", "km"})),
+        GeoSearchHandler::Handle(GeoSearchQuery{db, "Sicily", Args({"FROMLONLAT", "15", "90", "BYRADIUS", "100", "km"})}),
         "invalid longitude or latitude"
     );
     ExpectError(
-        db.Geosearch("Sicily", Args({"FROMLONLAT", "15", "37", "BYRADIUS", "-1", "km"})),
+        GeoSearchHandler::Handle(GeoSearchQuery{db, "Sicily", Args({"FROMLONLAT", "15", "37", "BYRADIUS", "-1", "km"})}),
         "invalid radius"
     );
     ExpectError(
-        db.Geosearch("Sicily", Args({"FROMLONLAT", "15", "37", "BYRADIUS", "100", "yard"})),
+        GeoSearchHandler::Handle(GeoSearchQuery{db, "Sicily", Args({"FROMLONLAT", "15", "37", "BYRADIUS", "100", "yard"})}),
         "unsupported unit"
     );
     ExpectError(
-        db.Geosearch("Sicily", Args({
+        GeoSearchHandler::Handle(GeoSearchQuery{db, "Sicily", Args({
             "FROMLONLAT", "15", "37", "BYRADIUS", "100", "km", "COUNT", "0"
-        })),
+        })}),
         "invalid count"
     );
 
-    ExpectDone(db.Set("plain", "value"));
+    ExpectDone(SetHandler::Handle(SetCommand{db, "plain", "value"}));
     ExpectError(
-        db.Geosearch("plain", Args({"FROMLONLAT", "15", "37", "BYRADIUS", "100", "km"})),
+        GeoSearchHandler::Handle(GeoSearchQuery{db, "plain", Args({"FROMLONLAT", "15", "37", "BYRADIUS", "100", "km"})}),
         "wrong type"
     );
 }
 
 TEST(GeoCommands, GeoSearchStoreSavesLimitedSearchResult) {
     DataBase db;
-    ExpectInteger(db.Geoadd("Sicily", Args({
+    ExpectInteger(GeoAddHandler::Handle(GeoAddCommand{db, "Sicily", Args({
         "13.361389", "38.115556", "Palermo",
         "15.087269", "37.502669", "Catania"
-    })), 2);
+    })}), 2);
 
     ExpectInteger(
-        db.Geosearchstore("Nearby", "Sicily", Args({
+        GeoSearchStoreHandler::Handle(GeoSearchStoreCommand{db, "Nearby", "Sicily", Args({
             "FROMLONLAT", "15", "37", "BYRADIUS", "200", "km", "ASC", "COUNT", "1"
-        })),
+        })}),
         1
     );
     ExpectArray(
-        db.Geosearch("Nearby", Args({"FROMLONLAT", "15", "37", "BYRADIUS", "200", "km"})),
+        GeoSearchHandler::Handle(GeoSearchQuery{db, "Nearby", Args({"FROMLONLAT", "15", "37", "BYRADIUS", "200", "km"})}),
         {"Catania"}
     );
 }
 
 TEST(GeoCommands, GeoSearchStoreCanOverwriteSourceKey) {
     DataBase db;
-    ExpectInteger(db.Geoadd("Sicily", Args({
+    ExpectInteger(GeoAddHandler::Handle(GeoAddCommand{db, "Sicily", Args({
         "13.361389", "38.115556", "Palermo",
         "15.087269", "37.502669", "Catania"
-    })), 2);
+    })}), 2);
 
     ExpectInteger(
-        db.Geosearchstore("Sicily", "Sicily", Args({
+        GeoSearchStoreHandler::Handle(GeoSearchStoreCommand{db, "Sicily", "Sicily", Args({
             "FROMLONLAT", "15", "37", "BYRADIUS", "100", "km"
-        })),
+        })}),
         1
     );
     ExpectArray(
-        db.Geosearch("Sicily", Args({"FROMLONLAT", "15", "37", "BYRADIUS", "200", "km"})),
+        GeoSearchHandler::Handle(GeoSearchQuery{db, "Sicily", Args({"FROMLONLAT", "15", "37", "BYRADIUS", "200", "km"})}),
         {"Catania"}
     );
 }
@@ -251,12 +251,12 @@ TEST(GeoCommands, GeoSearchStoreCanOverwriteSourceKey) {
 TEST(GeoCommands, GeoAddAllowsBoundaryCoordinates) {
     DataBase db;
 
-    ExpectInteger(db.Geoadd("geo", Args({
+    ExpectInteger(GeoAddHandler::Handle(GeoAddCommand{db, "geo", Args({
         "-180", "-85.05112878", "min",
         "180", "85.05112878", "max"
-    })), 2);
+    })}), 2);
 
-    const auto positions = ExpectGeoPositions(db.Geopos("geo", Args({"min", "max"})), 2);
+    const auto positions = ExpectGeoPositions(GeoPosHandler::Handle(GeoPosQuery{db, "geo", Args({"min", "max"})}), 2);
     ASSERT_TRUE(positions.values[0].has_value());
     ASSERT_TRUE(positions.values[1].has_value());
 }
@@ -264,70 +264,70 @@ TEST(GeoCommands, GeoAddAllowsBoundaryCoordinates) {
 TEST(GeoCommands, GeoAddRejectsOutOfRangeLongitude) {
     DataBase db;
 
-    ExpectError(db.Geoadd("geo", Args({"180.1", "0", "p"})), "invalid longitude or latitude");
+    ExpectError(GeoAddHandler::Handle(GeoAddCommand{db, "geo", Args({"180.1", "0", "p"})}), "invalid longitude or latitude");
 }
 
 TEST(GeoCommands, GeoAddInvalidCoordinatesDoNotCreateKey) {
     DataBase db;
 
-    ExpectError(db.Geoadd("geo", Args({"999", "0", "p"})), "invalid longitude or latitude");
-    ExpectString(db.Type("geo"), "none");
+    ExpectError(GeoAddHandler::Handle(GeoAddCommand{db, "geo", Args({"999", "0", "p"})}), "invalid longitude or latitude");
+    ExpectString(TypeHandler::Handle(TypeQuery{db, "geo"}), "none");
 }
 
 TEST(GeoCommands, GeoAddPartiallyInvalidBatchDoesNotCreateKey) {
     DataBase db;
 
     ExpectError(
-        db.Geoadd("geo", Args({"10", "10", "ok", "999", "0", "bad"})),
+        GeoAddHandler::Handle(GeoAddCommand{db, "geo", Args({"10", "10", "ok", "999", "0", "bad"})}),
         "invalid longitude or latitude"
     );
-    ExpectString(db.Type("geo"), "none");
+    ExpectString(TypeHandler::Handle(TypeQuery{db, "geo"}), "none");
 }
 
 TEST(GeoCommands, GeoAddPartiallyInvalidBatchKeepsExistingValueUnchanged) {
     DataBase db;
 
-    ExpectInteger(db.Geoadd("geo", Args({"10", "10", "old"})), 1);
+    ExpectInteger(GeoAddHandler::Handle(GeoAddCommand{db, "geo", Args({"10", "10", "old"})}), 1);
     ExpectError(
-        db.Geoadd("geo", Args({"11", "11", "new", "999", "0", "bad"})),
+        GeoAddHandler::Handle(GeoAddCommand{db, "geo", Args({"11", "11", "new", "999", "0", "bad"})}),
         "invalid longitude or latitude"
     );
-    ExpectGeoPositions(db.Geopos("geo", Args({"old"})), 1);
-    ExpectArray(db.Geosearch("geo", Args({"FROMLONLAT", "11", "11", "BYRADIUS", "1", "km"})), {});
+    ExpectGeoPositions(GeoPosHandler::Handle(GeoPosQuery{db, "geo", Args({"old"})}), 1);
+    ExpectArray(GeoSearchHandler::Handle(GeoSearchQuery{db, "geo", Args({"FROMLONLAT", "11", "11", "BYRADIUS", "1", "km"})}), {});
 }
 
 TEST(GeoCommands, GeoPosWrongTypeReturnsError) {
     DataBase db;
 
-    ExpectDone(db.Set("plain", "value"));
-    ExpectError(db.Geopos("plain", Args({"p"})), "wrong type");
+    ExpectDone(SetHandler::Handle(SetCommand{db, "plain", "value"}));
+    ExpectError(GeoPosHandler::Handle(GeoPosQuery{db, "plain", Args({"p"})}), "wrong type");
 }
 
 TEST(GeoCommands, GeoDistMissingKeyReturnsNil) {
     DataBase db;
 
-    ExpectNil(db.Geodist("missing", "a", "b", "m"));
+    ExpectNil(GeoDistHandler::Handle(GeoDistQuery{db, "missing", "a", "b", "m"}));
 }
 
 TEST(GeoCommands, GeoDistMissingOneMemberReturnsNil) {
     DataBase db;
 
-    ExpectInteger(db.Geoadd("geo", Args({"10", "10", "a"})), 1);
-    ExpectNil(db.Geodist("geo", "a", "b", "m"));
+    ExpectInteger(GeoAddHandler::Handle(GeoAddCommand{db, "geo", Args({"10", "10", "a"})}), 1);
+    ExpectNil(GeoDistHandler::Handle(GeoDistQuery{db, "geo", "a", "b", "m"}));
 }
 
 TEST(GeoCommands, GeoDistUnitsAreCaseInsensitive) {
     DataBase db;
 
-    ExpectInteger(db.Geoadd("geo", Args({"10", "10", "a", "11", "11", "b"})), 2);
-    ExpectDistanceMetersNear(db.Geodist("geo", "a", "b", "KM"), 155940.8917, 500.0, 1000.0);
+    ExpectInteger(GeoAddHandler::Handle(GeoAddCommand{db, "geo", Args({"10", "10", "a", "11", "11", "b"})}), 2);
+    ExpectDistanceMetersNear(GeoDistHandler::Handle(GeoDistQuery{db, "geo", "a", "b", "KM"}), 155940.8917, 500.0, 1000.0);
 }
 
 TEST(GeoCommands, GeoSearchMissingKeyReturnsEmptyArray) {
     DataBase db;
 
     ExpectArray(
-        db.Geosearch("missing", Args({"FROMLONLAT", "10", "10", "BYRADIUS", "1", "km"})),
+        GeoSearchHandler::Handle(GeoSearchQuery{db, "missing", Args({"FROMLONLAT", "10", "10", "BYRADIUS", "1", "km"})}),
         {}
     );
 }
@@ -335,9 +335,9 @@ TEST(GeoCommands, GeoSearchMissingKeyReturnsEmptyArray) {
 TEST(GeoCommands, GeoSearchWithZeroRadiusFindsExactCenterMember) {
     DataBase db;
 
-    ExpectInteger(db.Geoadd("geo", Args({"10", "10", "a", "11", "11", "b"})), 2);
+    ExpectInteger(GeoAddHandler::Handle(GeoAddCommand{db, "geo", Args({"10", "10", "a", "11", "11", "b"})}), 2);
     ExpectArray(
-        db.Geosearch("geo", Args({"FROMLONLAT", "10", "10", "BYRADIUS", "0", "km"})),
+        GeoSearchHandler::Handle(GeoSearchQuery{db, "geo", Args({"FROMLONLAT", "10", "10", "BYRADIUS", "0", "km"})}),
         {"a"}
     );
 }
@@ -345,9 +345,9 @@ TEST(GeoCommands, GeoSearchWithZeroRadiusFindsExactCenterMember) {
 TEST(GeoCommands, GeoSearchCountLargerThanMatchesReturnsAllMatches) {
     DataBase db;
 
-    ExpectInteger(db.Geoadd("geo", Args({"10", "10", "a", "11", "11", "b"})), 2);
+    ExpectInteger(GeoAddHandler::Handle(GeoAddCommand{db, "geo", Args({"10", "10", "a", "11", "11", "b"})}), 2);
     ExpectArrayUnordered(
-        db.Geosearch("geo", Args({"FROMLONLAT", "10", "10", "BYRADIUS", "200", "km", "COUNT", "10"})),
+        GeoSearchHandler::Handle(GeoSearchQuery{db, "geo", Args({"FROMLONLAT", "10", "10", "BYRADIUS", "200", "km", "COUNT", "10"})}),
         {"a", "b"}
     );
 }
@@ -356,97 +356,97 @@ TEST(GeoCommands, GeoSearchStoreMissingSourceReturnsZeroAndDoesNotCreateDestinat
     DataBase db;
 
     ExpectInteger(
-        db.Geosearchstore("dest", "missing", Args({"FROMLONLAT", "10", "10", "BYRADIUS", "1", "km"})),
+        GeoSearchStoreHandler::Handle(GeoSearchStoreCommand{db, "dest", "missing", Args({"FROMLONLAT", "10", "10", "BYRADIUS", "1", "km"})}),
         0
     );
-    ExpectString(db.Type("dest"), "none");
+    ExpectString(TypeHandler::Handle(TypeQuery{db, "dest"}), "none");
 }
 
 TEST(GeoCommands, GeoSearchStoreWrongTypeSourceReturnsError) {
     DataBase db;
 
-    ExpectDone(db.Set("plain", "value"));
+    ExpectDone(SetHandler::Handle(SetCommand{db, "plain", "value"}));
     ExpectError(
-        db.Geosearchstore("dest", "plain", Args({"FROMLONLAT", "10", "10", "BYRADIUS", "1", "km"})),
+        GeoSearchStoreHandler::Handle(GeoSearchStoreCommand{db, "dest", "plain", Args({"FROMLONLAT", "10", "10", "BYRADIUS", "1", "km"})}),
         "wrong type"
     );
-    ExpectString(db.Type("dest"), "none");
+    ExpectString(TypeHandler::Handle(TypeQuery{db, "dest"}), "none");
 }
 
 TEST(GeoCommands, GeoSearchStoreWrongTypeDestinationReturnsErrorWithoutChangingDestination) {
     DataBase db;
 
-    ExpectInteger(db.Geoadd("geo", Args({"10", "10", "a"})), 1);
-    ExpectDone(db.Set("dest", "value"));
+    ExpectInteger(GeoAddHandler::Handle(GeoAddCommand{db, "geo", Args({"10", "10", "a"})}), 1);
+    ExpectDone(SetHandler::Handle(SetCommand{db, "dest", "value"}));
     ExpectError(
-        db.Geosearchstore("dest", "geo", Args({"FROMLONLAT", "10", "10", "BYRADIUS", "1", "km"})),
+        GeoSearchStoreHandler::Handle(GeoSearchStoreCommand{db, "dest", "geo", Args({"FROMLONLAT", "10", "10", "BYRADIUS", "1", "km"})}),
         "wrong type"
     );
-    ExpectString(db.Get("dest"), "value");
+    ExpectString(GetHandler::Handle(GetQuery{db, "dest"}), "value");
 }
 
 TEST(GeoCommands, GeoSearchStoreWrongTypeDestinationWinsOverMaxMemoryLimit) {
     DataBase db;
 
-    ExpectInteger(db.Geoadd("geo", Args({"10", "10", "a"})), 1);
-    ExpectDone(db.Set("dest", "value"));
-    ExpectDone(db.ConfigSetMaxMemory(1));
+    ExpectInteger(GeoAddHandler::Handle(GeoAddCommand{db, "geo", Args({"10", "10", "a"})}), 1);
+    ExpectDone(SetHandler::Handle(SetCommand{db, "dest", "value"}));
+    ExpectDone(ConfigSetHandler::Handle(ConfigSetCommand{db, 1}));
 
     ExpectError(
-        db.Geosearchstore("dest", "geo", Args({"FROMLONLAT", "10", "10", "BYRADIUS", "1", "km"})),
+        GeoSearchStoreHandler::Handle(GeoSearchStoreCommand{db, "dest", "geo", Args({"FROMLONLAT", "10", "10", "BYRADIUS", "1", "km"})}),
         "wrong type"
     );
-    ExpectString(db.Get("dest"), "value");
+    ExpectString(GetHandler::Handle(GetQuery{db, "dest"}), "value");
 }
 
 TEST(GeoCommands, GeoSearchStoreWithNoMatchesCreatesEmptyGeoDestination) {
     DataBase db;
 
-    ExpectInteger(db.Geoadd("geo", Args({"10", "10", "a"})), 1);
+    ExpectInteger(GeoAddHandler::Handle(GeoAddCommand{db, "geo", Args({"10", "10", "a"})}), 1);
     ExpectInteger(
-        db.Geosearchstore("dest", "geo", Args({"FROMLONLAT", "0", "0", "BYRADIUS", "1", "km"})),
+        GeoSearchStoreHandler::Handle(GeoSearchStoreCommand{db, "dest", "geo", Args({"FROMLONLAT", "0", "0", "BYRADIUS", "1", "km"})}),
         0
     );
-    ExpectString(db.Type("dest"), "geo");
-    ExpectArray(db.Geosearch("dest", Args({"FROMLONLAT", "10", "10", "BYRADIUS", "1", "km"})), {});
+    ExpectString(TypeHandler::Handle(TypeQuery{db, "dest"}), "geo");
+    ExpectArray(GeoSearchHandler::Handle(GeoSearchQuery{db, "dest", Args({"FROMLONLAT", "10", "10", "BYRADIUS", "1", "km"})}), {});
 }
 
 TEST(GeoCommands, SetCommandOverwritesGeoValue) {
     DataBase db;
 
-    ExpectInteger(db.Geoadd("geo", Args({"10", "10", "a"})), 1);
-    ExpectDone(db.Set("geo", "plain"));
-    ExpectString(db.Type("geo"), "string");
-    ExpectString(db.Get("geo"), "plain");
+    ExpectInteger(GeoAddHandler::Handle(GeoAddCommand{db, "geo", Args({"10", "10", "a"})}), 1);
+    ExpectDone(SetHandler::Handle(SetCommand{db, "geo", "plain"}));
+    ExpectString(TypeHandler::Handle(TypeQuery{db, "geo"}), "string");
+    ExpectString(GetHandler::Handle(GetQuery{db, "geo"}), "plain");
 }
 
 TEST(GeoCommands, DelRemovesGeoKey) {
     DataBase db;
 
-    ExpectInteger(db.Geoadd("geo", Args({"10", "10", "a"})), 1);
-    ExpectInteger(db.Del(Args({"geo"})), 1);
-    ExpectGeoPositions(db.Geopos("geo", Args({"a"})), 1);
-    ExpectString(db.Type("geo"), "none");
+    ExpectInteger(GeoAddHandler::Handle(GeoAddCommand{db, "geo", Args({"10", "10", "a"})}), 1);
+    ExpectInteger(DelHandler::Handle(DelCommand{db, Args({"geo"})}), 1);
+    ExpectGeoPositions(GeoPosHandler::Handle(GeoPosQuery{db, "geo", Args({"a"})}), 1);
+    ExpectString(TypeHandler::Handle(TypeQuery{db, "geo"}), "none");
 }
 
 TEST(GeoEquivalenceClasses, CoordinatesCoverInsideBoundaryAndOutsideClasses) {
     DataBase db;
-    ExpectInteger(db.Geoadd("geo", Args({
+    ExpectInteger(GeoAddHandler::Handle(GeoAddCommand{db, "geo", Args({
         "-180", "-85.05112878", "min",
         "180", "85.05112878", "max"
-    })), 2);
-    ExpectError(db.Geoadd("too_west", Args({"-180.1", "0", "p"})), "invalid longitude or latitude");
-    ExpectError(db.Geoadd("too_north", Args({"0", "85.05112879", "p"})), "invalid longitude or latitude");
-    ExpectString(db.Type("too_west"), "none");
-    ExpectString(db.Type("too_north"), "none");
+    })}), 2);
+    ExpectError(GeoAddHandler::Handle(GeoAddCommand{db, "too_west", Args({"-180.1", "0", "p"})}), "invalid longitude or latitude");
+    ExpectError(GeoAddHandler::Handle(GeoAddCommand{db, "too_north", Args({"0", "85.05112879", "p"})}), "invalid longitude or latitude");
+    ExpectString(TypeHandler::Handle(TypeQuery{db, "too_west"}), "none");
+    ExpectString(TypeHandler::Handle(TypeQuery{db, "too_north"}), "none");
 }
 
 TEST(GeoEquivalenceClasses, GeoPositionSeparatesKnownUnknownAndMissingKeyMembers) {
     DataBase db;
-    ExpectInteger(db.Geoadd("geo", Args({"10", "20", "known"})), 1);
-    auto known_and_unknown = ExpectGeoPositions(db.Geopos("geo", Args({"known", "unknown"})), 2);
+    ExpectInteger(GeoAddHandler::Handle(GeoAddCommand{db, "geo", Args({"10", "20", "known"})}), 1);
+    auto known_and_unknown = ExpectGeoPositions(GeoPosHandler::Handle(GeoPosQuery{db, "geo", Args({"known", "unknown"})}), 2);
     ASSERT_TRUE(known_and_unknown.values[0].has_value());
     EXPECT_FALSE(known_and_unknown.values[1].has_value());
-    auto missing = ExpectGeoPositions(db.Geopos("missing", Args({"known"})), 1);
+    auto missing = ExpectGeoPositions(GeoPosHandler::Handle(GeoPosQuery{db, "missing", Args({"known"})}), 1);
     EXPECT_FALSE(missing.values[0].has_value());
 }

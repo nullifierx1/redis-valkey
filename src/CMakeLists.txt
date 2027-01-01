@@ -3,11 +3,11 @@ add_library(${PROJECT_NAME}_lib STATIC
     handlers/parser.cpp
     handlers/printer.cpp
 
-    database/db_list_commands.cpp
-    database/db_string_commands.cpp
-    database/db_common_commands.cpp
-    database/db_set_commands.cpp
-    database/db_geo_commands.cpp
+    handlers/list_operation_handlers.cpp
+    handlers/string_operation_handlers.cpp
+    handlers/common_operation_handlers.cpp
+    handlers/set_operation_handlers.cpp
+    handlers/geo_operation_handlers.cpp
     
     database/db_helper_methods.cpp
     database/geo_parser.cpp

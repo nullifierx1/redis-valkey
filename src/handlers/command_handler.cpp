@@ -3,6 +3,7 @@
 #include <commands/string_commands.hpp>
 #include <commands/common_commands.hpp>
 #include <commands/list_commands.hpp>
+#include <handlers/list_operation_handlers.hpp>
 #include <commands/set_commands.hpp>
 #include <commands/geo_commands.hpp>
 #include <types/result.hpp>
@@ -17,52 +18,52 @@
 
 CommandHandler::CommandHandler() {
     /* string commands */
-    Add(std::make_unique<SetCommand>());
-    Add(std::make_unique<GetCommand>());
-    Add(std::make_unique<StrLenCommand>());
-    Add(std::make_unique<AppendCommand>());
+    (void)Register(std::make_unique<OperationAdapter<SetHandler>>());
+    (void)Register(std::make_unique<OperationAdapter<GetHandler>>());
+    (void)Register(std::make_unique<OperationAdapter<StrLenHandler>>());
+    (void)Register(std::make_unique<OperationAdapter<AppendHandler>>());
 
     /* common commands */
-    Add(std::make_unique<TypeCommand>());
-    Add(std::make_unique<DelCommand>());
-    Add(std::make_unique<ExistsCommand>());
-    Add(std::make_unique<DbSizeCommand>());
-    Add(std::make_unique<FlushDbCommand>());
-    Add(std::make_unique<KeysCommand>());
-    Add(std::make_unique<ExpireCommand>());
-    Add(std::make_unique<TtlCommand>());
-    Add(std::make_unique<MemoryUsageCommand>());
-    Add(std::make_unique<ConfigSetCommand>());
-    Add(std::make_unique<ConfigGetCommand>());
+    (void)Register(std::make_unique<OperationAdapter<TypeHandler>>());
+    (void)Register(std::make_unique<OperationAdapter<DelHandler>>());
+    (void)Register(std::make_unique<OperationAdapter<ExistsHandler>>());
+    (void)Register(std::make_unique<OperationAdapter<DbSizeHandler>>());
+    (void)Register(std::make_unique<OperationAdapter<FlushDbHandler>>());
+    (void)Register(std::make_unique<OperationAdapter<KeysHandler>>());
+    (void)Register(std::make_unique<OperationAdapter<ExpireHandler>>());
+    (void)Register(std::make_unique<OperationAdapter<TtlHandler>>());
+    (void)Register(std::make_unique<OperationAdapter<MemoryUsageHandler>>());
+    (void)Register(std::make_unique<OperationAdapter<ConfigSetHandler>>());
+    (void)Register(std::make_unique<OperationAdapter<ConfigGetHandler>>());
 
     /* list commands */
-    Add(std::make_unique<LPushCommand>());
-    Add(std::make_unique<RPushCommand>());
-    Add(std::make_unique<LLenCommand>());
-    Add(std::make_unique<LIndexCommand>());
-    Add(std::make_unique<LSetCommand>());
-    Add(std::make_unique<LPopCommand>());
-    Add(std::make_unique<RPopCommand>());
-    Add(std::make_unique<LInsertCommand>());
-    Add(std::make_unique<LRangeCommand>());
+    (void)Register(std::make_unique<OperationAdapter<LPushHandler>>());
+    (void)Register(std::make_unique<OperationAdapter<RPushHandler>>());
+    (void)Register(std::make_unique<OperationAdapter<LLenHandler>>());
+    (void)Register(std::make_unique<OperationAdapter<LIndexHandler>>());
+    (void)Register(std::make_unique<OperationAdapter<LSetHandler>>());
+    (void)Register(std::make_unique<OperationAdapter<LPopHandler>>());
+    (void)Register(std::make_unique<OperationAdapter<RPopHandler>>());
+    (void)Register(std::make_unique<OperationAdapter<LInsertHandler>>());
+    (void)Register(std::make_unique<OperationAdapter<LRangeHandler>>());
 
     /* set commands */
-    Add(std::make_unique<SAddCommand>());
-    Add(std::make_unique<SMembersCommand>());
-    Add(std::make_unique<SCardCommand>());
-    Add(std::make_unique<SIsMemberCommand>());
-    Add(std::make_unique<SRemCommand>());
-    Add(std::make_unique<SMoveCommand>());
-    Add(std::make_unique<SDiffCommand>());
-    Add(std::make_unique<SUnionCommand>());
-    Add(std::make_unique<SInterCommand>());
+    (void)Register(std::make_unique<OperationAdapter<SAddHandler>>());
+    (void)Register(std::make_unique<OperationAdapter<SMembersHandler>>());
+    (void)Register(std::make_unique<OperationAdapter<SCardHandler>>());
+    (void)Register(std::make_unique<OperationAdapter<SIsMemberHandler>>());
+    (void)Register(std::make_unique<OperationAdapter<SRemHandler>>());
+    (void)Register(std::make_unique<OperationAdapter<SMoveHandler>>());
+    (void)Register(std::make_unique<OperationAdapter<SDiffHandler>>());
+    (void)Register(std::make_unique<OperationAdapter<SUnionHandler>>());
+    (void)Register(std::make_unique<OperationAdapter<SInterHandler>>());
 
     /* geo commands */
-    Add(std::make_unique<GeoAddCommand>());
-    Add(std::make_unique<GeoPosCommand>());
-    Add(std::make_unique<GeoDistCommand>());
-    Add(std::make_unique<GeoSearchCommand>());
-    Add(std::make_unique<GeoSearchStoreCommand>());
+    (void)Register(std::make_unique<OperationAdapter<GeoAddHandler>>());
+    (void)Register(std::make_unique<OperationAdapter<GeoPosHandler>>());
+    (void)Register(std::make_unique<OperationAdapter<GeoDistHandler>>());
+    (void)Register(std::make_unique<OperationAdapter<GeoSearchHandler>>());
+    (void)Register(std::make_unique<OperationAdapter<GeoSearchStoreHandler>>());
 }
 
 Result CommandHandler::Execute(
@@ -83,12 +84,7 @@ Result CommandHandler::Execute(
         command.tokens.size() - lookup.args_start
     );
 
-    return lookup.command->Execute(database, args);
-}
-
-void CommandHandler::Add(std::unique_ptr<ICommand> command) {
-    std::string command_name = ToUpper(command->Name());
-    commands_[std::move(command_name)] = std::move(command);
+    return (*lookup.command)->Execute(database, args);
 }
 
 CommandHandler::CommandLookup CommandHandler::FindCommand(
@@ -98,7 +94,7 @@ CommandHandler::CommandLookup CommandHandler::FindCommand(
         std::string two_word = ToUpper(tokens[0]) + " " + ToUpper(tokens[1]);
         auto target = commands_.find(two_word);
         if (target != commands_.end()) {
-            return {target->second.get(), 2};
+            return {&target->second, 2};
         }
     }
 
@@ -106,7 +102,7 @@ CommandHandler::CommandLookup CommandHandler::FindCommand(
     auto target = commands_.find(one_word);
     if (target == commands_.end()) return {};
 
-    return {target->second.get(), 1};
+    return {&target->second, 1};
 }
 
 std::string CommandHandler::ToUpper(std::string_view value) {

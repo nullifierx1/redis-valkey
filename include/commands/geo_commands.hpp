@@ -1,95 +1,114 @@
 #pragma once
 
-#include <commands/command_interface.hpp>
+#include <handlers/operation_adapter.hpp>
 #include <database/database.hpp>
 
-class GeoAddCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "GEOADD";
-    }
-
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override 
-    {
-        if (args.size() < 4 || args.size() % 3 != 1) {
-            return Result::Error("wrong number of arguments");
-        }
-
-        return database.Geoadd(args[0], args.subspan(1));
-    }
+struct GeoAddCommand {
+    DataBase& database;
+    std::string key;
+    std::span<const std::string> locations;
 };
 
-class GeoPosCommand final : public ICommand {
+/**
+ * Add or update geographic members.
+ * Complexity: O(N) on average for N input members using hash lookups.
+ * A configured memory limit can also require a scan of stored data.
+ */
+class GeoAddHandler {
 public:
-    std::string_view Name() const noexcept override {
-        return "GEOPOS";
-    }
+    static constexpr std::string_view kName = "GEOADD";
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override 
-    {
-        if (args.size() < 2) {
-            return Result::Error("wrong number of arguments");
-        }
+    [[nodiscard]] static std::variant<GeoAddCommand, Result> Parse(
+        DataBase& database, std::span<const std::string> args
+    );
 
-        return database.Geopos(args[0], args.subspan(1));
-    }
+    [[nodiscard]] static Result Handle(const GeoAddCommand& message);
 };
 
-class GeoDistCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "GEODIST";
-    }
-
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override 
-    {
-        if (args.size() != 3 && args.size() != 4) {
-            return Result::Error("wrong number of arguments");
-        }
-
-        const std::string unit = args.size() == 4 ? args[3] : "m";
-        return database.Geodist(args[0], args[1], args[2], unit);
-    }
+struct GeoPosQuery {
+    const DataBase& database;
+    std::string key;
+    std::span<const std::string> locations;
 };
 
-class GeoSearchCommand final : public ICommand {
+/**
+ * Return the coordinates of the requested members.
+ * Complexity: O(N), where N is the number of requested members.
+ */
+class GeoPosHandler {
 public:
-    std::string_view Name() const noexcept override {
-        return "GEOSEARCH";
-    }
+    static constexpr std::string_view kName = "GEOPOS";
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override 
-    {
-        if (args.empty()) {
-            return Result::Error("wrong number of arguments");
-        }
+    [[nodiscard]] static std::variant<GeoPosQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    );
 
-        return database.Geosearch(args[0], args.subspan(1));
-    }
+    [[nodiscard]] static Result Handle(const GeoPosQuery& message);
 };
 
-class GeoSearchStoreCommand final : public ICommand {
+struct GeoDistQuery {
+    const DataBase& database;
+    std::string key;
+    std::string member1;
+    std::string member2;
+    std::string unit;
+};
+
+/**
+ * Return the distance between two geographic members.
+ * Complexity: O(1).
+ */
+class GeoDistHandler {
 public:
-    std::string_view Name() const noexcept override {
-        return "GEOSEARCHSTORE";
-    }
+    static constexpr std::string_view kName = "GEODIST";
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override 
-    {
-        if (args.size() < 8) {
-            return Result::Error("wrong number of arguments");
-        }
+    [[nodiscard]] static std::variant<GeoDistQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    );
 
-        return database.Geosearchstore(args[0], args[1], args.subspan(2));
-    }
+    [[nodiscard]] static Result Handle(const GeoDistQuery& message);
+};
+
+struct GeoSearchQuery {
+    const DataBase& database;
+    std::string key;
+    std::span<const std::string> args;
+};
+
+/**
+ * Find geographic members within the search radius.
+ * Complexity: O(N) over indexed members, plus O(M log M) when sorting M matches.
+ */
+class GeoSearchHandler {
+public:
+    static constexpr std::string_view kName = "GEOSEARCH";
+
+    [[nodiscard]] static std::variant<GeoSearchQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    );
+
+    [[nodiscard]] static Result Handle(const GeoSearchQuery& message);
+};
+
+struct GeoSearchStoreCommand {
+    DataBase& database;
+    std::string dest;
+    std::string source;
+    std::span<const std::string> args;
+};
+
+/**
+ * Find geographic members and store the matches.
+ * Complexity: O(N) over indexed members, plus O(M log M) when sorting M matches and destruction of the old destination.
+ * A configured memory limit can also require a scan of stored data.
+ */
+class GeoSearchStoreHandler {
+public:
+    static constexpr std::string_view kName = "GEOSEARCHSTORE";
+
+    [[nodiscard]] static std::variant<GeoSearchStoreCommand, Result> Parse(
+        DataBase& database, std::span<const std::string> args
+    );
+
+    [[nodiscard]] static Result Handle(const GeoSearchStoreCommand& message);
 };

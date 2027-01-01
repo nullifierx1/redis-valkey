@@ -1,166 +1,193 @@
 #pragma once
 
-#include <commands/command_interface.hpp>
+#include <handlers/operation_adapter.hpp>
 #include <database/database.hpp>
 
-class SAddCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "SADD";
-    }
-
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override 
-    {
-        if (args.size() < 2) {
-            return Result::Error("wrong number of arguments");
-        }
-
-        return database.Sadd(args[0], args.subspan(1));
-    }
+struct SAddCommand {
+    DataBase& database;
+    std::string key;
+    std::span<const std::string> values;
 };
 
-class SMembersCommand final : public ICommand {
+/**
+ * Add members and return how many were new.
+ * Complexity: Logarithmic per insertion in the size of the set.
+ * A configured memory limit can also require a scan of stored data.
+ */
+class SAddHandler {
 public:
-    std::string_view Name() const noexcept override {
-        return "SMEMBERS";
-    }
+    static constexpr std::string_view kName = "SADD";
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override 
-    {
-        if (args.size() != 1) {
-            return Result::Error("wrong number of arguments");
-        }
+    [[nodiscard]] static std::variant<SAddCommand, Result> Parse(
+        DataBase& database, std::span<const std::string> args
+    );
 
-        return database.Smembers(args[0]);
-    }
+    [[nodiscard]] static Result Handle(const SAddCommand& message);
 };
 
-class SCardCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "SCARD";
-    }
-
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override 
-    {
-        if (args.size() != 1) {
-            return Result::Error("wrong number of arguments");
-        }
-
-        return database.Scard(args[0]);
-    }
+struct SMembersQuery {
+    const DataBase& database;
+    std::string key;
 };
 
-class SIsMemberCommand final : public ICommand {
+/**
+ * Return all members of the set.
+ * Complexity: O(N), where N is the set size.
+ */
+class SMembersHandler {
 public:
-    std::string_view Name() const noexcept override {
-        return "SISMEMBER";
-    }
+    static constexpr std::string_view kName = "SMEMBERS";
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override 
-    {
-        if (args.size() != 2) {
-            return Result::Error("wrong number of arguments");
-        }
+    [[nodiscard]] static std::variant<SMembersQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    );
 
-        return database.Sismember(args[0], args[1]);
-    }
+    [[nodiscard]] static Result Handle(const SMembersQuery& message);
 };
 
-class SRemCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "SREM";
-    }
-
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
-        if (args.size() < 2) {
-            return Result::Error("wrong number of arguments");
-        }
-
-        return database.Srem(args[0], args.subspan(1));
-    }
+struct SCardQuery {
+    const DataBase& database;
+    std::string key;
 };
 
-class SMoveCommand final : public ICommand {
+/**
+ * Return the number of members in the set.
+ * Complexity: O(1).
+ */
+class SCardHandler {
 public:
-    std::string_view Name() const noexcept override {
-        return "SMOVE";
-    }
+    static constexpr std::string_view kName = "SCARD";
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
-        if (args.size() != 3) {
-            return Result::Error("wrong number of arguments");
-        }
+    [[nodiscard]] static std::variant<SCardQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    );
 
-        return database.Smove(args[0], args[1], args[2]);
-    }
+    [[nodiscard]] static Result Handle(const SCardQuery& message);
 };
 
-class SDiffCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "SDIFF";
-    }
-
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
-        if (args.empty()) {
-            return Result::Error("wrong number of arguments");
-        }
-
-        return database.Sdiff(args[0], args.subspan(1));
-    }
+struct SIsMemberQuery {
+    const DataBase& database;
+    std::string key;
+    std::string member;
 };
 
-class SUnionCommand final : public ICommand {
+/**
+ * Check whether the set contains a member.
+ * Complexity: O(log N), where N is the set size. The backing set is ordered.
+ */
+class SIsMemberHandler {
 public:
-    std::string_view Name() const noexcept override {
-        return "SUNION";
-    }
+    static constexpr std::string_view kName = "SISMEMBER";
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
-        if (args.empty()) {
-            return Result::Error("wrong number of arguments");
-        }
+    [[nodiscard]] static std::variant<SIsMemberQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    );
 
-        return database.Sunion(args);
-    }
+    [[nodiscard]] static Result Handle(const SIsMemberQuery& message);
 };
 
-class SInterCommand final : public ICommand {
+struct SRemCommand {
+    DataBase& database;
+    std::string key;
+    std::span<const std::string> values;
+};
+
+/**
+ * Remove the given members from the set.
+ * Complexity: Logarithmic per requested member in the size of the set.
+ */
+class SRemHandler {
 public:
-    std::string_view Name() const noexcept override {
-        return "SINTER";
-    }
+    static constexpr std::string_view kName = "SREM";
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
-        if (args.empty()) {
-            return Result::Error("wrong number of arguments");
-        }
+    [[nodiscard]] static std::variant<SRemCommand, Result> Parse(
+        DataBase& database, std::span<const std::string> args
+    );
 
-        return database.Sinter(args[0], args.subspan(1));
-    }
+    [[nodiscard]] static Result Handle(const SRemCommand& message);
+};
+
+struct SMoveCommand {
+    DataBase& database;
+    std::string source;
+    std::string destination;
+    std::string member;
+};
+
+/**
+ * Move a member from one set to another.
+ * Complexity: Logarithmic in the sizes of the two sets.
+ * A configured memory limit can also require a scan of stored data.
+ */
+class SMoveHandler {
+public:
+    static constexpr std::string_view kName = "SMOVE";
+
+    [[nodiscard]] static std::variant<SMoveCommand, Result> Parse(
+        DataBase& database, std::span<const std::string> args
+    );
+
+    [[nodiscard]] static Result Handle(const SMoveCommand& message);
+};
+
+struct SDiffQuery {
+    const DataBase& database;
+    std::string key;
+    std::span<const std::string> another_keys;
+};
+
+/**
+ * Return the first set minus the remaining sets.
+ * Complexity: Each subtraction scans the two inputs and builds a new ordered set.
+ */
+class SDiffHandler {
+public:
+    static constexpr std::string_view kName = "SDIFF";
+
+    [[nodiscard]] static std::variant<SDiffQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    );
+
+    [[nodiscard]] static Result Handle(const SDiffQuery& message);
+};
+
+struct SUnionQuery {
+    const DataBase& database;
+    std::span<const std::string> keys;
+};
+
+/**
+ * Return the union of the input sets.
+ * Complexity: O(N log N), where N is the total number of input members.
+ */
+class SUnionHandler {
+public:
+    static constexpr std::string_view kName = "SUNION";
+
+    [[nodiscard]] static std::variant<SUnionQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    );
+
+    [[nodiscard]] static Result Handle(const SUnionQuery& message);
+};
+
+struct SInterQuery {
+    const DataBase& database;
+    std::string key;
+    std::span<const std::string> another_keys;
+};
+
+/**
+ * Return the members shared by all input sets.
+ * Complexity: Each intersection scans the two inputs and builds a new ordered set.
+ */
+class SInterHandler {
+public:
+    static constexpr std::string_view kName = "SINTER";
+
+    [[nodiscard]] static std::variant<SInterQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    );
+
+    [[nodiscard]] static Result Handle(const SInterQuery& message);
 };

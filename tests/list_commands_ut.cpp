@@ -14,234 +14,234 @@ TEST(ListCommands, PushCommandsReturnLengthAndPreserveOrder) {
     auto left = Args({"a", "b"});
     auto right = Args({"c", "d"});
 
-    ExpectInteger(db.Lpush("items", left), 2);
-    ExpectInteger(db.Rpush("items", right), 4);
-    ExpectArray(db.Lrange("items", 0, -1), {"b", "a", "c", "d"});
+    ExpectInteger(PushList<LPushCommand>(db, "items", left), 2);
+    ExpectInteger(PushList<RPushCommand>(db, "items", right), 4);
+    ExpectArray(LRangeHandler::Handle(LRangeQuery{db, "items", 0, -1}), {"b", "a", "c", "d"});
 }
 
 TEST(ListCommands, IndexSetAndInsertUseValkeyStyleIndexes) {
     DataBase db;
     auto values = Args({"one", "two", "three"});
-    ExpectInteger(db.Rpush("items", values), 3);
+    ExpectInteger(PushList<RPushCommand>(db, "items", values), 3);
 
-    ExpectString(db.Lindex("items", -1), "three");
-    ExpectNil(db.Lindex("items", 10));
+    ExpectString(LIndexHandler::Handle(LIndexQuery{db, "items", -1}), "three");
+    ExpectNil(LIndexHandler::Handle(LIndexQuery{db, "items", 10}));
 
-    ExpectDone(db.Lset("items", 1, "TWO"));
-    ExpectInteger(db.Linsert("items", false, "TWO", "two-and-half"), 4);
-    ExpectArray(db.Lrange("items", 0, -1), {"one", "TWO", "two-and-half", "three"});
+    ExpectDone(LSetHandler::Handle(LSetCommand{db, "items", 1, "TWO"}));
+    ExpectInteger(LInsertHandler::Handle(LInsertCommand{db, "items", false, "TWO", "two-and-half"}), 4);
+    ExpectArray(LRangeHandler::Handle(LRangeQuery{db, "items", 0, -1}), {"one", "TWO", "two-and-half", "three"});
 }
 
 TEST(ListCommands, SetAndInsertReportErrorsForMissingIndexesAndPivots) {
     DataBase db;
     auto values = Args({"one", "two"});
-    ExpectInteger(db.Rpush("items", values), 2);
+    ExpectInteger(PushList<RPushCommand>(db, "items", values), 2);
 
-    ExpectError(db.Lset("items", 10, "ten"), "index out of range");
-    ExpectError(db.Lset("missing", 0, "zero"), "no such key");
-    ExpectInteger(db.Linsert("items", true, "missing-pivot", "value"), -1);
-    ExpectInteger(db.Linsert("missing", true, "pivot", "value"), 0);
+    ExpectError(LSetHandler::Handle(LSetCommand{db, "items", 10, "ten"}), "index out of range");
+    ExpectError(LSetHandler::Handle(LSetCommand{db, "missing", 0, "zero"}), "no such key");
+    ExpectInteger(LInsertHandler::Handle(LInsertCommand{db, "items", true, "missing-pivot", "value"}), -1);
+    ExpectInteger(LInsertHandler::Handle(LInsertCommand{db, "missing", true, "pivot", "value"}), 0);
 }
 
 TEST(ListCommands, PopOneAndManyRemoveValuesFromRequestedSide) {
     DataBase db;
     auto values = Args({"one", "two", "three"});
-    ExpectInteger(db.Rpush("items", values), 3);
+    ExpectInteger(PushList<RPushCommand>(db, "items", values), 3);
 
-    ExpectString(db.Lpop("items", std::nullopt), "one");
-    ExpectArray(db.Rpop("items", 2), {"three", "two"});
-    ExpectInteger(db.Llen("items"), 0);
+    ExpectString(LPopHandler::Handle(LPopCommand{db, "items", std::nullopt}), "one");
+    ExpectArray(RPopHandler::Handle(RPopCommand{db, "items", 2}), {"three", "two"});
+    ExpectInteger(ReadListLength(db, "items"), 0);
 }
 
 TEST(ListCommands, PopWithZeroCountReturnsEmptyArrayWithoutRemoving) {
     DataBase db;
     auto values = Args({"one", "two"});
-    ExpectInteger(db.Rpush("items", values), 2);
+    ExpectInteger(PushList<RPushCommand>(db, "items", values), 2);
 
-    ExpectArray(db.Lpop("items", 0), {});
-    ExpectArray(db.Lrange("items", 0, -1), {"one", "two"});
+    ExpectArray(LPopHandler::Handle(LPopCommand{db, "items", 0}), {});
+    ExpectArray(LRangeHandler::Handle(LRangeQuery{db, "items", 0, -1}), {"one", "two"});
 }
 
 TEST(ListCommands, MissingKeyAndWrongTypeResultsAreIsolated) {
     DataBase db;
 
-    ExpectInteger(db.Llen("missing"), 0);
-    ExpectNil(db.Lpop("missing", std::nullopt));
-    ExpectArray(db.Lrange("missing", 0, -1), {});
+    ExpectInteger(ReadListLength(db, "missing"), 0);
+    ExpectNil(LPopHandler::Handle(LPopCommand{db, "missing", std::nullopt}));
+    ExpectArray(LRangeHandler::Handle(LRangeQuery{db, "missing", 0, -1}), {});
 
-    ExpectDone(db.Set("plain", "value"));
-    ExpectError(db.Llen("plain"), "wrong type");
-    ExpectError(db.Rpush("plain", Args({"x"})), "wrong type");
+    ExpectDone(SetHandler::Handle(SetCommand{db, "plain", "value"}));
+    ExpectError(ReadListLength(db, "plain"), "wrong type");
+    ExpectError(PushList<RPushCommand>(db, "plain", Args({"x"})), "wrong type");
 }
 
 TEST(ListCommands, PushWrongTypeWinsOverMaxMemoryLimit) {
     DataBase db;
 
-    ExpectDone(db.Set("plain", "value"));
-    ExpectDone(db.ConfigSetMaxMemory(1));
+    ExpectDone(SetHandler::Handle(SetCommand{db, "plain", "value"}));
+    ExpectDone(ConfigSetHandler::Handle(ConfigSetCommand{db, 1}));
 
-    ExpectError(db.Rpush("plain", Args({"x"})), "wrong type");
-    ExpectString(db.Get("plain"), "value");
+    ExpectError(PushList<RPushCommand>(db, "plain", Args({"x"})), "wrong type");
+    ExpectString(GetHandler::Handle(GetQuery{db, "plain"}), "value");
 }
 
 TEST(ListCommands, LpushPrependsEveryArgumentInInputOrder) {
     DataBase db;
 
-    ExpectInteger(db.Lpush("items", Args({"one", "two", "three"})), 3);
-    ExpectArray(db.Lrange("items", 0, -1), {"three", "two", "one"});
+    ExpectInteger(PushList<LPushCommand>(db, "items", Args({"one", "two", "three"})), 3);
+    ExpectArray(LRangeHandler::Handle(LRangeQuery{db, "items", 0, -1}), {"three", "two", "one"});
 }
 
 TEST(ListCommands, RpushAppendsEveryArgumentInInputOrder) {
     DataBase db;
 
-    ExpectInteger(db.Rpush("items", Args({"one", "two", "three"})), 3);
-    ExpectArray(db.Lrange("items", 0, -1), {"one", "two", "three"});
+    ExpectInteger(PushList<RPushCommand>(db, "items", Args({"one", "two", "three"})), 3);
+    ExpectArray(LRangeHandler::Handle(LRangeQuery{db, "items", 0, -1}), {"one", "two", "three"});
 }
 
 TEST(ListCommands, PushWithEmptyValueStoresEmptyString) {
     DataBase db;
 
-    ExpectInteger(db.Rpush("items", std::vector<std::string>{""}), 1);
-    ExpectString(db.Lindex("items", 0), "");
+    ExpectInteger(PushList<RPushCommand>(db, "items", std::vector<std::string>{""}), 1);
+    ExpectString(LIndexHandler::Handle(LIndexQuery{db, "items", 0}), "");
 }
 
 TEST(ListCommands, LindexSupportsNegativeIndexesAcrossList) {
     DataBase db;
 
-    ExpectInteger(db.Rpush("items", Args({"a", "b", "c"})), 3);
-    ExpectString(db.Lindex("items", -1), "c");
-    ExpectString(db.Lindex("items", -2), "b");
-    ExpectString(db.Lindex("items", -3), "a");
-    ExpectNil(db.Lindex("items", -4));
+    ExpectInteger(PushList<RPushCommand>(db, "items", Args({"a", "b", "c"})), 3);
+    ExpectString(LIndexHandler::Handle(LIndexQuery{db, "items", -1}), "c");
+    ExpectString(LIndexHandler::Handle(LIndexQuery{db, "items", -2}), "b");
+    ExpectString(LIndexHandler::Handle(LIndexQuery{db, "items", -3}), "a");
+    ExpectNil(LIndexHandler::Handle(LIndexQuery{db, "items", -4}));
 }
 
 TEST(ListCommands, LsetSupportsNegativeIndex) {
     DataBase db;
 
-    ExpectInteger(db.Rpush("items", Args({"a", "b", "c"})), 3);
-    ExpectDone(db.Lset("items", -1, "C"));
-    ExpectArray(db.Lrange("items", 0, -1), {"a", "b", "C"});
+    ExpectInteger(PushList<RPushCommand>(db, "items", Args({"a", "b", "c"})), 3);
+    ExpectDone(LSetHandler::Handle(LSetCommand{db, "items", -1, "C"}));
+    ExpectArray(LRangeHandler::Handle(LRangeQuery{db, "items", 0, -1}), {"a", "b", "C"});
 }
 
 TEST(ListCommands, LsetCanStoreEmptyString) {
     DataBase db;
 
-    ExpectInteger(db.Rpush("items", Args({"a"})), 1);
-    ExpectDone(db.Lset("items", 0, ""));
-    ExpectString(db.Lindex("items", 0), "");
+    ExpectInteger(PushList<RPushCommand>(db, "items", Args({"a"})), 1);
+    ExpectDone(LSetHandler::Handle(LSetCommand{db, "items", 0, ""}));
+    ExpectString(LIndexHandler::Handle(LIndexQuery{db, "items", 0}), "");
 }
 
 TEST(ListCommands, LinsertBeforePivotAtBeginning) {
     DataBase db;
 
-    ExpectInteger(db.Rpush("items", Args({"b", "c"})), 2);
-    ExpectInteger(db.Linsert("items", true, "b", "a"), 3);
-    ExpectArray(db.Lrange("items", 0, -1), {"a", "b", "c"});
+    ExpectInteger(PushList<RPushCommand>(db, "items", Args({"b", "c"})), 2);
+    ExpectInteger(LInsertHandler::Handle(LInsertCommand{db, "items", true, "b", "a"}), 3);
+    ExpectArray(LRangeHandler::Handle(LRangeQuery{db, "items", 0, -1}), {"a", "b", "c"});
 }
 
 TEST(ListCommands, LinsertAfterPivotAtEnd) {
     DataBase db;
 
-    ExpectInteger(db.Rpush("items", Args({"a", "b"})), 2);
-    ExpectInteger(db.Linsert("items", false, "b", "c"), 3);
-    ExpectArray(db.Lrange("items", 0, -1), {"a", "b", "c"});
+    ExpectInteger(PushList<RPushCommand>(db, "items", Args({"a", "b"})), 2);
+    ExpectInteger(LInsertHandler::Handle(LInsertCommand{db, "items", false, "b", "c"}), 3);
+    ExpectArray(LRangeHandler::Handle(LRangeQuery{db, "items", 0, -1}), {"a", "b", "c"});
 }
 
 TEST(ListCommands, LinsertUsesFirstMatchingPivot) {
     DataBase db;
 
-    ExpectInteger(db.Rpush("items", Args({"a", "b", "b", "c"})), 4);
-    ExpectInteger(db.Linsert("items", false, "b", "x"), 5);
-    ExpectArray(db.Lrange("items", 0, -1), {"a", "b", "x", "b", "c"});
+    ExpectInteger(PushList<RPushCommand>(db, "items", Args({"a", "b", "b", "c"})), 4);
+    ExpectInteger(LInsertHandler::Handle(LInsertCommand{db, "items", false, "b", "x"}), 5);
+    ExpectArray(LRangeHandler::Handle(LRangeQuery{db, "items", 0, -1}), {"a", "b", "x", "b", "c"});
 }
 
 TEST(ListCommands, LrangeSupportsPositiveInclusiveStop) {
     DataBase db;
 
-    ExpectInteger(db.Rpush("items", Args({"a", "b", "c", "d"})), 4);
-    ExpectArray(db.Lrange("items", 1, 2), {"b", "c"});
+    ExpectInteger(PushList<RPushCommand>(db, "items", Args({"a", "b", "c", "d"})), 4);
+    ExpectArray(LRangeHandler::Handle(LRangeQuery{db, "items", 1, 2}), {"b", "c"});
 }
 
 TEST(ListCommands, LrangeSupportsNegativeBounds) {
     DataBase db;
 
-    ExpectInteger(db.Rpush("items", Args({"a", "b", "c", "d"})), 4);
-    ExpectArray(db.Lrange("items", -3, -2), {"b", "c"});
+    ExpectInteger(PushList<RPushCommand>(db, "items", Args({"a", "b", "c", "d"})), 4);
+    ExpectArray(LRangeHandler::Handle(LRangeQuery{db, "items", -3, -2}), {"b", "c"});
 }
 
 TEST(ListCommands, LrangeClampsOutOfRangeBounds) {
     DataBase db;
 
-    ExpectInteger(db.Rpush("items", Args({"a", "b", "c"})), 3);
-    ExpectArray(db.Lrange("items", -100, 100), {"a", "b", "c"});
+    ExpectInteger(PushList<RPushCommand>(db, "items", Args({"a", "b", "c"})), 3);
+    ExpectArray(LRangeHandler::Handle(LRangeQuery{db, "items", -100, 100}), {"a", "b", "c"});
 }
 
 TEST(ListCommands, LrangeReturnsEmptyWhenStartAfterStop) {
     DataBase db;
 
-    ExpectInteger(db.Rpush("items", Args({"a", "b", "c"})), 3);
-    ExpectArray(db.Lrange("items", 2, 1), {});
+    ExpectInteger(PushList<RPushCommand>(db, "items", Args({"a", "b", "c"})), 3);
+    ExpectArray(LRangeHandler::Handle(LRangeQuery{db, "items", 2, 1}), {});
 }
 
 TEST(ListCommands, PopCountGreaterThanLengthReturnsAllAndDeletesKey) {
     DataBase db;
 
-    ExpectInteger(db.Rpush("items", Args({"a", "b"})), 2);
-    ExpectArray(db.Lpop("items", 10), {"a", "b"});
-    ExpectString(db.Type("items"), "none");
+    ExpectInteger(PushList<RPushCommand>(db, "items", Args({"a", "b"})), 2);
+    ExpectArray(LPopHandler::Handle(LPopCommand{db, "items", 10}), {"a", "b"});
+    ExpectString(TypeHandler::Handle(TypeQuery{db, "items"}), "none");
 }
 
 TEST(ListCommands, RpopCountGreaterThanLengthReturnsReversePopOrder) {
     DataBase db;
 
-    ExpectInteger(db.Rpush("items", Args({"a", "b", "c"})), 3);
-    ExpectArray(db.Rpop("items", 10), {"c", "b", "a"});
-    ExpectString(db.Type("items"), "none");
+    ExpectInteger(PushList<RPushCommand>(db, "items", Args({"a", "b", "c"})), 3);
+    ExpectArray(RPopHandler::Handle(RPopCommand{db, "items", 10}), {"c", "b", "a"});
+    ExpectString(TypeHandler::Handle(TypeQuery{db, "items"}), "none");
 }
 
 TEST(ListCommands, PopLastElementDeletesKey) {
     DataBase db;
 
-    ExpectInteger(db.Rpush("items", Args({"a"})), 1);
-    ExpectString(db.Lpop("items", std::nullopt), "a");
-    ExpectString(db.Type("items"), "none");
+    ExpectInteger(PushList<RPushCommand>(db, "items", Args({"a"})), 1);
+    ExpectString(LPopHandler::Handle(LPopCommand{db, "items", std::nullopt}), "a");
+    ExpectString(TypeHandler::Handle(TypeQuery{db, "items"}), "none");
 }
 
 TEST(ListCommands, ListOperationsRejectSetValues) {
     DataBase db;
 
-    ExpectInteger(db.Sadd("set", Args({"x"})), 1);
-    ExpectError(db.Llen("set"), "wrong type");
-    ExpectError(db.Lindex("set", 0), "wrong type");
-    ExpectError(db.Lset("set", 0, "x"), "wrong type");
-    ExpectError(db.Lpop("set", std::nullopt), "wrong type");
-    ExpectError(db.Linsert("set", true, "x", "y"), "wrong type");
-    ExpectError(db.Lrange("set", 0, -1), "wrong type");
+    ExpectInteger(SAddHandler::Handle(SAddCommand{db, "set", Args({"x"})}), 1);
+    ExpectError(ReadListLength(db, "set"), "wrong type");
+    ExpectError(LIndexHandler::Handle(LIndexQuery{db, "set", 0}), "wrong type");
+    ExpectError(LSetHandler::Handle(LSetCommand{db, "set", 0, "x"}), "wrong type");
+    ExpectError(LPopHandler::Handle(LPopCommand{db, "set", std::nullopt}), "wrong type");
+    ExpectError(LInsertHandler::Handle(LInsertCommand{db, "set", true, "x", "y"}), "wrong type");
+    ExpectError(LRangeHandler::Handle(LRangeQuery{db, "set", 0, -1}), "wrong type");
 }
 
 TEST(ListCommands, ListOperationsRejectGeoValues) {
     DataBase db;
 
-    ExpectInteger(db.Geoadd("geo", Args({"10", "10", "p"})), 1);
-    ExpectError(db.Rpush("geo", Args({"x"})), "wrong type");
-    ExpectError(db.Lrange("geo", 0, -1), "wrong type");
+    ExpectInteger(GeoAddHandler::Handle(GeoAddCommand{db, "geo", Args({"10", "10", "p"})}), 1);
+    ExpectError(PushList<RPushCommand>(db, "geo", Args({"x"})), "wrong type");
+    ExpectError(LRangeHandler::Handle(LRangeQuery{db, "geo", 0, -1}), "wrong type");
 }
 
 TEST(ListCommands, SetCommandOverwritesListValue) {
     DataBase db;
 
-    ExpectInteger(db.Rpush("items", Args({"a", "b"})), 2);
-    ExpectDone(db.Set("items", "plain"));
-    ExpectString(db.Type("items"), "string");
-    ExpectString(db.Get("items"), "plain");
+    ExpectInteger(PushList<RPushCommand>(db, "items", Args({"a", "b"})), 2);
+    ExpectDone(SetHandler::Handle(SetCommand{db, "items", "plain"}));
+    ExpectString(TypeHandler::Handle(TypeQuery{db, "items"}), "string");
+    ExpectString(GetHandler::Handle(GetQuery{db, "items"}), "plain");
 }
 
 TEST(ListCommands, DelRemovesListKey) {
     DataBase db;
 
-    ExpectInteger(db.Rpush("items", Args({"a"})), 1);
-    ExpectInteger(db.Del(Args({"items"})), 1);
-    ExpectInteger(db.Llen("items"), 0);
+    ExpectInteger(PushList<RPushCommand>(db, "items", Args({"a"})), 1);
+    ExpectInteger(DelHandler::Handle(DelCommand{db, Args({"items"})}), 1);
+    ExpectInteger(ReadListLength(db, "items"), 0);
 }
 
 struct TextExpectation {
@@ -311,11 +311,11 @@ class ListIndexBoundaryClasses : public testing::TestWithParam<ListIndexExpectat
 
 TEST_P(ListIndexBoundaryClasses, LindexDistinguishesValidAndOutOfRangeIndexes) {
     DataBase db;
-    ExpectInteger(db.Rpush("items", Args({"first", "middle", "last"})), 3);
+    ExpectInteger(PushList<RPushCommand>(db, "items", Args({"first", "middle", "last"})), 3);
     if (GetParam().value.has_value()) {
-        ExpectString(db.Lindex("items", GetParam().index), *GetParam().value);
+        ExpectString(LIndexHandler::Handle(LIndexQuery{db, "items", GetParam().index}), *GetParam().value);
     } else {
-        ExpectNil(db.Lindex("items", GetParam().index));
+        ExpectNil(LIndexHandler::Handle(LIndexQuery{db, "items", GetParam().index}));
     }
 }
 

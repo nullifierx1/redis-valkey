@@ -1,6 +1,6 @@
 #pragma once
 
-#include <commands/command_interface.hpp>
+#include <handlers/operation_adapter.hpp>
 #include <database/database.hpp>
 #include <handlers/parser.hpp>
 
@@ -18,13 +18,19 @@ public:
         const ParsedCommand& command
     ) const;
 
+    [[nodiscard]] bool Register(std::unique_ptr<IOperationAdapter> operation) {
+        if (!operation) return false;
+        auto name = ToUpper(operation->Name());
+        return commands_.try_emplace(std::move(name), std::move(operation)).second;
+    }
+
 private:
+    using Operation = std::unique_ptr<IOperationAdapter>;
+
     struct CommandLookup {
-        const ICommand* command = nullptr;
+        const Operation* command = nullptr;
         size_t args_start = 0;
     };
-
-    void Add(std::unique_ptr<ICommand> command);
 
     CommandLookup FindCommand(
         const std::vector<std::string>& tokens
@@ -32,5 +38,5 @@ private:
     
     static std::string ToUpper(std::string_view value);
 
-    std::unordered_map<std::string, std::unique_ptr<ICommand>> commands_;
+    std::unordered_map<std::string, Operation> commands_;
 };

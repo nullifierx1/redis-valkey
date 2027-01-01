@@ -1,25 +1,15 @@
 #pragma once
 
-#include <commands/command_interface.hpp>
+#include <handlers/operation_adapter.hpp>
+#include <commands/detail/number_parser.hpp>
 #include <database/database.hpp>
 
 #include <limits>
 
 namespace common_detail {
 
-inline std::optional<int64_t> ParseSeconds(const std::string& text) {
-    if (text.empty()) return std::nullopt;
-
-    int64_t value = 0;
-    for (char ch : text) {
-        if (!std::isdigit(static_cast<unsigned char>(ch))) {
-            return std::nullopt;
-        }
-
-        value = value * 10 + static_cast<int64_t>(ch - '0');
-    }
-
-    return value;
+[[nodiscard]] inline std::optional<int64_t> ParseSeconds(const std::string& text) {
+    return NumberParser::ParseNonNegativeDecimal<int64_t>(text);
 }
 
 inline std::optional<size_t> ParseMemorySize(const std::string& text) {
@@ -69,218 +59,220 @@ inline std::optional<size_t> ParseMemorySize(const std::string& text) {
 
 } // namespace common_detail
 
-class ExistsCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "EXISTS";
-    }
-
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
-        if (args.empty()) {
-            return Result::Error("wrong number of arguments");
-        }
-
-        return database.Exists(args);
-    }
+struct ExistsQuery {
+    const DataBase& database;
+    std::span<const std::string> keys;
 };
 
-class TypeCommand final : public ICommand {
+/**
+ * Count the existing keys among the arguments.
+ * Complexity: O(N), where N is the number of keys passed.
+ */
+class ExistsHandler {
 public:
-    std::string_view Name() const noexcept override {
-        return "TYPE";
-    }
+    static constexpr std::string_view kName = "EXISTS";
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
-        if (args.size() != 1) {
-            return Result::Error("wrong number of arguments");
-        }
+    [[nodiscard]] static std::variant<ExistsQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    );
 
-        return database.Type(args[0]);
-    }
+    [[nodiscard]] static Result Handle(const ExistsQuery& message);
 };
 
-class DelCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "DEL";
-    }
-
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
-        if (args.empty()) {
-            return Result::Error("wrong number of arguments");
-        }
-
-        return database.Del(args);
-    }
+struct TypeQuery {
+    const DataBase& database;
+    std::string key;
 };
 
-class DbSizeCommand final : public ICommand {
+/**
+ * Report the stored value type.
+ * Complexity: O(1).
+ */
+class TypeHandler {
 public:
-    std::string_view Name() const noexcept override {
-        return "DBSIZE";
-    }
+    static constexpr std::string_view kName = "TYPE";
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
-        if (!args.empty()) {
-            return Result::Error("wrong number of arguments");
-        }
+    [[nodiscard]] static std::variant<TypeQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    );
 
-        return database.DbSize();
-    }
+    [[nodiscard]] static Result Handle(const TypeQuery& message);
 };
 
-class FlushDbCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "FLUSHDB";
-    }
-
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
-        if (!args.empty()) {
-            return Result::Error("wrong number of arguments");
-        }
-
-        return database.FlushDb();
-    }
+struct DelCommand {
+    DataBase& database;
+    std::span<const std::string> keys;
 };
 
-class KeysCommand final : public ICommand {
+/**
+ * Remove the given keys and return how many existed.
+ * Complexity: O(N) for N keys, plus destruction of their values.
+ */
+class DelHandler {
 public:
-    std::string_view Name() const noexcept override {
-        return "KEYS";
-    }
+    static constexpr std::string_view kName = "DEL";
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
-        if (args.size() != 1) {
-            return Result::Error("wrong number of arguments");
-        }
+    [[nodiscard]] static std::variant<DelCommand, Result> Parse(
+        DataBase& database, std::span<const std::string> args
+    );
 
-        return database.Keys(args[0]);
-    }
+    [[nodiscard]] static Result Handle(const DelCommand& message);
 };
 
-class ExpireCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "EXPIRE";
-    }
-
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override 
-    {
-        if (args.size() != 2) {
-            return Result::Error("wrong number of arguments");
-        }
-
-        auto seconds = common_detail::ParseSeconds(args[1]);
-        if (!seconds.has_value()) {
-            return Result::Error("invalid expire time");
-        }
-
-        return database.Expire(args[0], seconds.value());
-    }
+struct DbSizeQuery {
+    const DataBase& database;
 };
 
-class TtlCommand final : public ICommand {
+/**
+ * Count the live keys in the database.
+ * Complexity: O(N) over stored keys. Valkey documents O(1).
+ */
+class DbSizeHandler {
 public:
-    std::string_view Name() const noexcept override {
-        return "TTL";
-    }
+    static constexpr std::string_view kName = "DBSIZE";
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override 
-    {
-        if (args.size() != 1) {
-            return Result::Error("wrong number of arguments");
-        }
+    [[nodiscard]] static std::variant<DbSizeQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    );
 
-        return database.Ttl(args[0]);
-    }
+    [[nodiscard]] static Result Handle(const DbSizeQuery& message);
 };
 
-class MemoryUsageCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "MEMORY USAGE";
-    }
-
-    Result Execute(
-        DataBase& database, 
-        std::span<const std::string> args) const override 
-    {
-        if (args.size() != 1) {
-            return Result::Error("wrong number of arguments");
-        }
-
-        return database.MemoryUsage(args[0]);
-    }
+struct FlushDbCommand {
+    DataBase& database;
 };
 
-class ConfigSetCommand final : public ICommand {
+/**
+ * Remove all keys from the database.
+ * Complexity: Linear in the number of keys and stored collection elements.
+ */
+class FlushDbHandler {
 public:
-    std::string_view Name() const noexcept override {
-        return "CONFIG SET";
-    }
+    static constexpr std::string_view kName = "FLUSHDB";
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
-        if (args.size() != 2) {
-            return Result::Error("wrong number of arguments");
-        }
+    [[nodiscard]] static std::variant<FlushDbCommand, Result> Parse(
+        DataBase& database, std::span<const std::string> args
+    );
 
-        if (args[0] != "maxmemory") {
-            return Result::Error("unsupported config parameter");
-        }
-
-        auto bytes = common_detail::ParseMemorySize(args[1]);
-        if (!bytes.has_value()) {
-            return Result::Error("invalid maxmemory value");
-        }
-
-        return database.ConfigSetMaxMemory(bytes.value());
-    }
+    [[nodiscard]] static Result Handle(const FlushDbCommand& message);
 };
 
-class ConfigGetCommand final : public ICommand {
+struct KeysQuery {
+    const DataBase& database;
+    std::string pattern;
+};
+
+/**
+ * Find live keys matching the pattern.
+ * Complexity: O(N) over keys for bounded matching cost. Regex matching can add work.
+ */
+class KeysHandler {
 public:
-    std::string_view Name() const noexcept override {
-        return "CONFIG GET";
-    }
+    static constexpr std::string_view kName = "KEYS";
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
-        if (args.size() != 1) {
-            return Result::Error("wrong number of arguments");
-        }
+    [[nodiscard]] static std::variant<KeysQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    );
 
-        if (args[0] != "maxmemory") {
-            return Result::Error("unsupported config parameter");
-        }
+    [[nodiscard]] static Result Handle(const KeysQuery& message);
+};
 
-        return database.ConfigGetMaxMemory();
-    }
+struct ExpireCommand {
+    DataBase& database;
+    std::string key;
+    int64_t seconds;
+};
+
+/**
+ * Set a key expiration, or delete the key for a zero timeout.
+ * Complexity: O(1) to set the timeout. Deletion also destroys the stored value.
+ */
+class ExpireHandler {
+public:
+    static constexpr std::string_view kName = "EXPIRE";
+
+    [[nodiscard]] static std::variant<ExpireCommand, Result> Parse(
+        DataBase& database, std::span<const std::string> args
+    );
+
+    [[nodiscard]] static Result Handle(const ExpireCommand& message);
+};
+
+struct TtlQuery {
+    const DataBase& database;
+    std::string key;
+};
+
+/**
+ * Report the remaining lifetime in seconds.
+ * Complexity: O(1).
+ */
+class TtlHandler {
+public:
+    static constexpr std::string_view kName = "TTL";
+
+    [[nodiscard]] static std::variant<TtlQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    );
+
+    [[nodiscard]] static Result Handle(const TtlQuery& message);
+};
+
+struct MemoryUsageQuery {
+    const DataBase& database;
+    std::string key;
+};
+
+/**
+ * Estimate the memory used by a key and its value.
+ * Complexity: O(N) over the value elements. Valkey can sample collections.
+ */
+class MemoryUsageHandler {
+public:
+    static constexpr std::string_view kName = "MEMORY USAGE";
+
+    [[nodiscard]] static std::variant<MemoryUsageQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    );
+
+    [[nodiscard]] static Result Handle(const MemoryUsageQuery& message);
+};
+
+struct ConfigSetCommand {
+    DataBase& database;
+    size_t bytes;
+};
+
+/**
+ * Set the database memory limit.
+ * Complexity: O(1) after parsing the value.
+ */
+class ConfigSetHandler {
+public:
+    static constexpr std::string_view kName = "CONFIG SET";
+
+    [[nodiscard]] static std::variant<ConfigSetCommand, Result> Parse(
+        DataBase& database, std::span<const std::string> args
+    );
+
+    [[nodiscard]] static Result Handle(const ConfigSetCommand& message);
+};
+
+struct ConfigGetQuery {
+    const DataBase& database;
+};
+
+/**
+ * Read the database memory limit.
+ * Complexity: O(1).
+ */
+class ConfigGetHandler {
+public:
+    static constexpr std::string_view kName = "CONFIG GET";
+
+    [[nodiscard]] static std::variant<ConfigGetQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    );
+
+    [[nodiscard]] static Result Handle(const ConfigGetQuery& message);
 };

@@ -11,88 +11,122 @@
 #include <cstddef>
 #include <cstdint>
 #include <utility>
+#include <functional>
+#include <vector>
 
 class DataBase {
 public:
-    /* string methods */
-    Result Set(std::string key, std::string value);
-    Result Get(const std::string& key) const;
-    Result Strlen(const std::string& key) const;
-    Result Append(const std::string& key, std::string value);
-
-    /* common methods */
-    Result Exists(std::span<const std::string> keys) const;
-    Result Type(const std::string& key) const;
-    Result Del(std::span<const std::string> keys);
-    Result DbSize() const;
-    Result FlushDb();
-    Result Keys(const std::string& pattern) const;
-    Result Expire(const std::string& key, int64_t seconds);
-    Result Ttl(const std::string& key) const;
-    Result MemoryUsage(const std::string& key) const;
-    Result ConfigSetMaxMemory(size_t bytes);
-    Result ConfigGetMaxMemory() const;
-
-    /* list methods */
-    Result Lpush(const std::string& key, std::span<const std::string> values);
-    Result Rpush(const std::string& key, std::span<const std::string> values);
-    Result Llen(const std::string& key) const;
-    Result Lindex(const std::string& key, int64_t index) const;
-    Result Lset(const std::string& key, int64_t index, std::string value);
-    Result Lpop(const std::string& key, std::optional<size_t> count);
-    Result Rpop(const std::string& key, std::optional<size_t> count);
-    Result Linsert(const std::string& key, bool is_before, const std::string& pivot, std::string value);
-    Result Lrange(const std::string& key, int64_t start, int64_t stop) const;
-
-    /* set methods */
-    Result Sadd(const std::string& key, std::span<const std::string> values);
-    Result Smembers(const std::string& key) const;
-    Result Scard(const std::string& key) const;
-    Result Sismember(const std::string& key, const std::string& member) const;
-    Result Srem(const std::string& key, std::span<const std::string> values);
-    Result Smove(const std::string& source, const std::string& destination, const std::string& member);
-    Result Sunion(std::span<const std::string> another_keys) const ;
-    Result Sdiff(const std::string& key, std::span<const std::string> another_keys) const;
-    Result Sinter(const std::string& key, std::span<const std::string> another_keys) const;
-
-    /* geo methods */
-    Result Geoadd(
-        const std::string& key, 
-        std::span<const std::string> locations
-    );
-
-    Result Geopos(const std::string& key, std::span<const std::string> locations) const;
-    Result Geodist(
-        const std::string& key,
-        const std::string& member1,
-        const std::string& member2,
-        const std::string& unit
-    ) const;
-
-    Result Geosearch(const std::string& key, std::span<const std::string> args) const;
-    Result Geosearchstore(const std::string& dest, const std::string& source, std::span<const std::string> args);
-
-    /* other methods */
-    void SetMaxMemory(size_t bytes);
+    using WriteObserver = std::function<void(const std::string&)>;
 
 private:
-    /* internal helper-methods */
-    const RedisItem* FindItem(const std::string& key) const;
-    RedisItem* FindItem(const std::string& key);
+    mutable std::unordered_map<std::string, RedisItem> data_;
+    std::vector<WriteObserver> write_observers_;
+    size_t max_memory_ = 0;
 
-    Result PopList(
-        const std::string& key,
-        std::optional<size_t> count,
-        bool from_front
+public:
+    enum class WriteStatus { Written, OutOfMemory };
+    enum class ExpirationPolicy { Preserve, Clear };
+
+    // Memory configuration
+    [[nodiscard]] size_t MemoryLimit() const { return max_memory_; }
+    void SetMemoryLimit(size_t bytes);
+
+    // Key lookup and enumeration
+    /**
+     * Look up a live record without removing expired entries.
+     * Expected complexity: O(1).
+     *
+     * @param key Key to look up.
+     * @return The record, or nullptr if missing or expired.
+     */
+    [[nodiscard]] const RedisItem* ReadItem(const std::string& key) const;
+    /**
+     * Count keys that have not expired.
+     * Complexity: O(N) for N stored keys.
+     *
+     * @return The number of live keys.
+     */
+    [[nodiscard]] size_t CountLiveKeys() const;
+    /**
+     * Copy the names of all live keys.
+     * Complexity: O(N) for N stored keys, plus copying the returned names.
+     *
+     * @return The live key names in unspecified order.
+     */
+    [[nodiscard]] std::vector<std::string> LiveKeys() const;
+
+    // Key modification
+    /**
+     * Replace a value after checking the memory limit and notify observers.
+     *
+     * @param key Key to write.
+     * @param value Replacement value.
+     * @param expiration Whether to preserve a live key expiration or clear it.
+     * @return Written on success or OutOfMemory if the change exceeds the limit.
+     */
+    [[nodiscard]] WriteStatus WriteValue(
+        const std::string& key, Value value, ExpirationPolicy expiration
     );
+    /**
+     * Look up a live record and remove it if expired.
+     * Expected complexity: O(1), plus destruction of an expired value.
+     *
+     * @param key Key to look up.
+     * @return The live record, or nullptr if missing or expired.
+     */
+    [[nodiscard]] RedisItem* FindItem(const std::string& key);
+    /**
+     * Remove a key, including any expired record still stored for it.
+     * Expected complexity: O(1), plus destruction of the removed value.
+     *
+     * @param key Key to remove.
+     * @return 1 if a live key was removed, otherwise 0.
+     */
+    [[nodiscard]] size_t Erase(const std::string& key);
+    void Clear() { data_.clear(); }
 
+    // Write notifications
+    void AddWriteObserver(WriteObserver observer) {
+        write_observers_.push_back(std::move(observer));
+    }
+
+    // List operations
+    /**
+     * Remove one element from a nonempty list in O(1).
+     *
+     * @param list Nonempty list to modify.
+     * @param from_front True to pop from the front, false for the back.
+     * @return The removed element.
+     */
     static std::string PopOneValue(ListValue& list, bool from_front);
+
+    /**
+     * Remove up to the requested number of elements in O(N) for N removals.
+     *
+     * @param list List to modify.
+     * @param count Maximum number of elements to remove.
+     * @param from_front True to pop from the front, false for the back.
+     * @return The elements in removal order.
+     */
     static std::vector<std::string> PopManyValues(
         ListValue& list, size_t count, bool from_front
     );
 
     void EraseListIfEmpty(const std::string& key, const ListValue& list);
+    static std::optional<size_t> NormalizeListIndex(int64_t index, size_t size);
 
+    // Value initialization
+
+    /**
+     * Return a mutable value, creating an empty value for a missing or expired key.
+     * Expected complexity: O(1), plus destruction of an expired value.
+     *
+     * The caller must enforce the memory limit and handle write notifications.
+     *
+     * @tparam T Stored value type to retrieve or initialize.
+     * @param key Key to look up.
+     * @return A mutable pointer, or nullptr if a live key has a different type.
+     */
     template <typename T>
     T* GetOrCreateValue(const std::string& key) {
         auto it = data_.find(key);
@@ -107,9 +141,10 @@ private:
         return std::get_if<T>(&it->second.value);
     }
 
+    // Key pattern matching
     static std::string MakeRegexPattern(const std::string& pattern);
-    static std::optional<size_t> NormalizeListIndex(int64_t index, size_t size);
-    static bool IsExpired(const RedisItem& item);
+
+    // Memory accounting
     static size_t ItemMemoryUsage(const std::string& key, const RedisItem& item);
     static size_t ValuesMemoryUsage(std::span<const std::string> values);
 
@@ -120,6 +155,25 @@ private:
     static Result OomError();
     static Result WrongTypeError();
 
-    mutable std::unordered_map<std::string, RedisItem> data_;
-    size_t max_memory_ = 0;
+private:
+    /** Grants tests access to storage internals. */
+    friend class DataBaseTestAccess;
+
+    /**
+     * Look up a live record and remove it if expired.
+     * Expected complexity: O(1), plus destruction of an expired value.
+     *
+     * @param key Key to look up.
+     * @return The live record, or nullptr if missing or expired.
+     */
+    [[nodiscard]] const RedisItem* FindItem(const std::string& key) const;
+
+    /**
+     * Check the record expiration against the monotonic clock in O(1).
+     *
+     * @param item Record to check.
+     * @return True if the expiration has been reached.
+     */
+    static bool IsExpired(const RedisItem& item);
+
 };

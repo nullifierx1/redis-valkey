@@ -1,6 +1,12 @@
 #pragma once
 
 #include <types/result.hpp>
+#include <commands/string_commands.hpp>
+#include <commands/common_commands.hpp>
+#include <commands/list_commands.hpp>
+#include <commands/set_commands.hpp>
+#include <commands/geo_commands.hpp>
+#include <handlers/list_operation_handlers.hpp>
 
 #include <gtest/gtest.h>
 
@@ -91,4 +97,13 @@ inline GeoPositionResult ExpectGeoPositions(
     EXPECT_NE(positions, nullptr);
     EXPECT_EQ(positions->values.size(), size);
     return *positions;
+}
+
+template <typename Command>
+inline Result PushList(DataBase& db, const std::string& key, std::span<const std::string> values) {
+    return ListPushHandler<Command>::Handle(Command{db, key, values});
+}
+
+inline Result ReadListLength(const DataBase& db, const std::string& key) {
+    return LLenHandler::Handle(LLenQuery{db, key});
 }

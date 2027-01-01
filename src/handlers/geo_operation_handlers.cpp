@@ -1,9 +1,10 @@
+#include <commands/geo_commands.hpp>
+#include <algorithm>
 #include <database/database.hpp>
 #include <database/geo_parser.hpp>
 #include <types/db_value.hpp>
 #include <types/result.hpp>
 
-#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -153,10 +154,15 @@ GeoValue MakeStoredGeoValue(
 
 } // namespace geo_helpers
 
-Result DataBase::Geoadd(
-    const std::string& key,
-    std::span<const std::string> locations
-) {
+Result GeoAddHandler::Handle(const GeoAddCommand& message) {
+    auto& database = message.database;
+    const auto& key = message.key;
+    const auto& locations = message.locations;
+
+    if (locations.empty() || locations.size() % 3 != 0) {
+        return Result::Error("wrong number of arguments");
+    }
+
     std::vector<GeoValue::Location> parsed_locations;
     parsed_locations.reserve(locations.size() / 3);
 
@@ -171,14 +177,14 @@ Result DataBase::Geoadd(
         parsed_locations.push_back(std::move(parsed_location));
     }
 
-    RedisItem* item = FindItem(key);
+    RedisItem* item = database.FindItem(key);
     if (item != nullptr && std::get_if<GeoValue>(&item->value) == nullptr) {
-        return WrongTypeError();
+        return DataBase::WrongTypeError();
     }
 
-    if (PossibleToAdd(ValuesMemoryUsage(locations))) return OomError();
+    if (database.PossibleToAdd(DataBase::ValuesMemoryUsage(locations))) return DataBase::OomError();
 
-    GeoValue* geo = GetOrCreateValue<GeoValue>(key);
+    GeoValue* geo = database.GetOrCreateValue<GeoValue>(key);
     int64_t added_count = 0;
     for (auto& parsed_location : parsed_locations) {
         const std::string& member = parsed_location.member;
@@ -190,11 +196,12 @@ Result DataBase::Geoadd(
     return Result::Integer(added_count);
 }
 
-Result DataBase::Geopos(
-    const std::string& key,
-    std::span<const std::string> locations
-) const {
-    const auto* item = FindItem(key);
+Result GeoPosHandler::Handle(const GeoPosQuery& message) {
+    auto& database = message.database;
+    const auto& key = message.key;
+    const auto& locations = message.locations;
+
+    const auto* item = database.ReadItem(key);
     std::vector<std::optional<GeoPosition>> result;
     result.reserve(locations.size());
 
@@ -204,7 +211,7 @@ Result DataBase::Geopos(
     }
 
     const auto* geo = std::get_if<GeoValue>(&item->value);
-    if (geo == nullptr) return WrongTypeError();
+    if (geo == nullptr) return DataBase::WrongTypeError();
 
     for (const std::string& member : locations) {
         auto found = geo->data.find(member);
@@ -224,22 +231,23 @@ Result DataBase::Geopos(
     return Result::GeoPositions(std::move(result));
 }
 
-Result DataBase::Geodist(
-    const std::string& key,
-    const std::string& member1,
-    const std::string& member2,
-    const std::string& unit
-) const {
+Result GeoDistHandler::Handle(const GeoDistQuery& message) {
+    auto& database = message.database;
+    const auto& key = message.key;
+    const auto& member1 = message.member1;
+    const auto& member2 = message.member2;
+    const auto& unit = message.unit;
+
     auto parsed_unit = GeoParser::ParseUnit(unit);
     if (const auto* error = std::get_if<Result>(&parsed_unit)) {
         return *error;
     }
 
-    const auto* item = FindItem(key);
+    const auto* item = database.ReadItem(key);
     if (item == nullptr) return Result::Nil();
 
     const auto* geo = std::get_if<GeoValue>(&item->value);
-    if (geo == nullptr) return WrongTypeError();
+    if (geo == nullptr) return DataBase::WrongTypeError();
 
     auto first = geo->data.find(member1);
     auto second = geo->data.find(member2);
@@ -255,10 +263,11 @@ Result DataBase::Geodist(
     return Result::String(geo_helpers::FormatDistance(distance));
 }
 
-Result DataBase::Geosearch(
-    const std::string& key,
-    std::span<const std::string> args
-) const {
+Result GeoSearchHandler::Handle(const GeoSearchQuery& message) {
+    auto& database = message.database;
+    const auto& key = message.key;
+    const auto& args = message.args;
+
     auto parsed = GeoParser::ParseSearch(args);
     if (const auto* error = std::get_if<Result>(&parsed)) {
         return *error;
@@ -266,46 +275,98 @@ Result DataBase::Geosearch(
 
     const auto& search = std::get<GeoParser::SearchArgs>(parsed);
 
-    const auto* item = FindItem(key);
+    const auto* item = database.ReadItem(key);
     if (item == nullptr) return Result::Array({});
 
     const auto* geo = std::get_if<GeoValue>(&item->value);
-    if (geo == nullptr) return WrongTypeError();
+    if (geo == nullptr) return DataBase::WrongTypeError();
 
     auto matches = geo_helpers::FindSearchMatches(*geo, search);
     return Result::Array(geo_helpers::MemberNames(matches));
 }
 
-Result DataBase::Geosearchstore(
-    const std::string& dest,
-    const std::string& source,
-    std::span<const std::string> args
-) {
+Result GeoSearchStoreHandler::Handle(const GeoSearchStoreCommand& message) {
+    auto& database = message.database;
+    const auto& dest = message.dest;
+    const auto& source = message.source;
+    const auto& args = message.args;
+
     auto parsed = GeoParser::ParseSearch(args);
     if (const auto* error = std::get_if<Result>(&parsed)) {
         return *error;
     }
 
     const auto& search = std::get<GeoParser::SearchArgs>(parsed);
-    const auto* item = FindItem(source);
+    const auto* item = database.FindItem(source);
     if (item == nullptr) return Result::Integer(0);
 
     const auto* geo = std::get_if<GeoValue>(&item->value);
-    if (geo == nullptr) return WrongTypeError();
+    if (geo == nullptr) return DataBase::WrongTypeError();
 
     auto matches = geo_helpers::FindSearchMatches(*geo, search);
     GeoValue stored_geo = geo_helpers::MakeStoredGeoValue(*geo, matches);
     RedisItem stored_item(Value{stored_geo});
 
-    RedisItem* dest_item = FindItem(dest);
+    RedisItem* dest_item = database.FindItem(dest);
     if (dest_item != nullptr && std::get_if<GeoValue>(&dest_item->value) == nullptr) {
-        return WrongTypeError();
+        return DataBase::WrongTypeError();
     }
 
-    if (PossibleToAdd(ItemMemoryUsage(dest, stored_item))) return OomError();
+    if (database.PossibleToAdd(DataBase::ItemMemoryUsage(dest, stored_item))) return DataBase::OomError();
 
-    auto* dest_geo = GetOrCreateValue<GeoValue>(dest);
+    auto* dest_geo = database.GetOrCreateValue<GeoValue>(dest);
     *dest_geo = std::move(stored_geo);
 
     return Result::Integer(static_cast<int64_t>(matches.size()));
+}
+
+std::variant<GeoAddCommand, Result> GeoAddHandler::Parse(
+    DataBase& database, std::span<const std::string> args
+) {
+    if (args.size() < 4 || args.size() % 3 != 1) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    return GeoAddCommand{database, args[0], args.subspan(1)};
+}
+
+std::variant<GeoPosQuery, Result> GeoPosHandler::Parse(
+    const DataBase& database, std::span<const std::string> args
+) {
+    if (args.size() < 2) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    return GeoPosQuery{database, args[0], args.subspan(1)};
+}
+
+std::variant<GeoDistQuery, Result> GeoDistHandler::Parse(
+    const DataBase& database, std::span<const std::string> args
+) {
+    if (args.size() != 3 && args.size() != 4) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    const std::string unit = args.size() == 4 ? args[3] : "m";
+    return GeoDistQuery{database, args[0], args[1], args[2], unit};
+}
+
+std::variant<GeoSearchQuery, Result> GeoSearchHandler::Parse(
+    const DataBase& database, std::span<const std::string> args
+) {
+    if (args.empty()) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    return GeoSearchQuery{database, args[0], args.subspan(1)};
+}
+
+std::variant<GeoSearchStoreCommand, Result> GeoSearchStoreHandler::Parse(
+    DataBase& database, std::span<const std::string> args
+) {
+    if (args.size() < 8) {
+        return Result::Error("wrong number of arguments");
+    }
+
+    return GeoSearchStoreCommand{database, args[0], args[1], args.subspan(2)};
 }

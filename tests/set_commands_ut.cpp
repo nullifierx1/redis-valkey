@@ -10,264 +10,265 @@ TEST(SetCommands, AddMembersKeepsOnlyUniqueValues) {
     DataBase db;
     auto values = Args({"one", "two", "one"});
 
-    ExpectInteger(db.Sadd("numbers", values), 2);
-    ExpectInteger(db.Scard("numbers"), 2);
-    ExpectInteger(db.Sismember("numbers", "one"), 1);
-    ExpectInteger(db.Sismember("numbers", "missing"), 0);
-    ExpectArray(db.Smembers("numbers"), {"one", "two"});
+    ExpectInteger(SAddHandler::Handle(SAddCommand{db, "numbers", values}), 2);
+    ExpectInteger(SCardHandler::Handle(SCardQuery{db, "numbers"}), 2);
+    ExpectInteger(SIsMemberHandler::Handle(SIsMemberQuery{db, "numbers", "one"}), 1);
+    ExpectInteger(SIsMemberHandler::Handle(SIsMemberQuery{db, "numbers", "missing"}), 0);
+    ExpectArray(SMembersHandler::Handle(SMembersQuery{db, "numbers"}), {"one", "two"});
 }
 
 TEST(SetCommands, RemoveAndMoveMembers) {
     DataBase db;
-    ExpectInteger(db.Sadd("source", Args({"a", "b"})), 2);
+    ExpectInteger(SAddHandler::Handle(SAddCommand{db, "source", Args({"a", "b"})}), 2);
 
-    ExpectInteger(db.Srem("source", Args({"missing", "a"})), 1);
-    ExpectArray(db.Smembers("source"), {"b"});
+    ExpectInteger(SRemHandler::Handle(SRemCommand{db, "source", Args({"missing", "a"})}), 1);
+    ExpectArray(SMembersHandler::Handle(SMembersQuery{db, "source"}), {"b"});
 
-    ExpectInteger(db.Smove("source", "destination", "b"), 1);
-    ExpectArray(db.Smembers("source"), {});
-    ExpectArray(db.Smembers("destination"), {"b"});
+    ExpectInteger(SMoveHandler::Handle(SMoveCommand{db, "source", "destination", "b"}), 1);
+    ExpectArray(SMembersHandler::Handle(SMembersQuery{db, "source"}), {});
+    ExpectArray(SMembersHandler::Handle(SMembersQuery{db, "destination"}), {"b"});
 }
 
 TEST(SetCommands, UnionDifferenceAndIntersection) {
     DataBase db;
-    ExpectInteger(db.Sadd("first", Args({"a", "b", "c"})), 3);
-    ExpectInteger(db.Sadd("second", Args({"b", "c", "d"})), 3);
-    ExpectInteger(db.Sadd("third", Args({"c", "d", "e"})), 3);
+    ExpectInteger(SAddHandler::Handle(SAddCommand{db, "first", Args({"a", "b", "c"})}), 3);
+    ExpectInteger(SAddHandler::Handle(SAddCommand{db, "second", Args({"b", "c", "d"})}), 3);
+    ExpectInteger(SAddHandler::Handle(SAddCommand{db, "third", Args({"c", "d", "e"})}), 3);
 
-    ExpectArray(db.Sunion(Args({"first", "second", "third"})), {"a", "b", "c", "d", "e"});
-    ExpectArray(db.Sdiff("first", Args({"second"})), {"a"});
-    ExpectArray(db.Sinter("first", Args({"second", "third"})), {"c"});
+    ExpectArray(SUnionHandler::Handle(SUnionQuery{db, Args({"first", "second", "third"})}), {"a", "b", "c", "d", "e"});
+    ExpectArray(SDiffHandler::Handle(SDiffQuery{db, "first", Args({"second"})}), {"a"});
+    ExpectArray(SInterHandler::Handle(SInterQuery{db, "first", Args({"second", "third"})}), {"c"});
 }
 
 TEST(SetCommands, IntersectionWithMissingSetIsEmpty) {
     DataBase db;
-    ExpectInteger(db.Sadd("first", Args({"a", "b"})), 2);
+    ExpectInteger(SAddHandler::Handle(SAddCommand{db, "first", Args({"a", "b"})}), 2);
 
-    ExpectArray(db.Sinter("first", Args({"missing"})), {});
+    ExpectArray(SInterHandler::Handle(SInterQuery{db, "first", Args({"missing"})}), {});
 }
 
 TEST(SetCommands, MoveDoesNotCreateDestinationWhenSourceMissing) {
     DataBase db;
 
-    ExpectInteger(db.Smove("missing", "destination", "member"), 0);
-    ExpectInteger(db.Exists(Args({"destination"})), 0);
+    ExpectInteger(SMoveHandler::Handle(SMoveCommand{db, "missing", "destination", "member"}), 0);
+    ExpectInteger(ExistsHandler::Handle(ExistsQuery{db, Args({"destination"})}), 0);
 }
 
 TEST(SetCommands, MissingKeyAndWrongTypeResultsMatchCommandFamily) {
     DataBase db;
 
-    ExpectArray(db.Smembers("missing"), {});
-    ExpectInteger(db.Scard("missing"), 0);
-    ExpectInteger(db.Sismember("missing", "value"), 0);
-    ExpectInteger(db.Srem("missing", Args({"value"})), 0);
+    ExpectArray(SMembersHandler::Handle(SMembersQuery{db, "missing"}), {});
+    ExpectInteger(SCardHandler::Handle(SCardQuery{db, "missing"}), 0);
+    ExpectInteger(SIsMemberHandler::Handle(SIsMemberQuery{db, "missing", "value"}), 0);
+    ExpectInteger(SRemHandler::Handle(SRemCommand{db, "missing", Args({"value"})}), 0);
 
-    ExpectDone(db.Set("plain", "value"));
-    ExpectError(db.Sadd("plain", Args({"x"})), "wrong type");
-    ExpectError(db.Smembers("plain"), "wrong type");
+    ExpectDone(SetHandler::Handle(SetCommand{db, "plain", "value"}));
+    ExpectError(SAddHandler::Handle(SAddCommand{db, "plain", Args({"x"})}), "wrong type");
+    ExpectError(SMembersHandler::Handle(SMembersQuery{db, "plain"}), "wrong type");
 }
 
 TEST(SetCommands, AddWrongTypeWinsOverMaxMemoryLimit) {
     DataBase db;
 
-    ExpectDone(db.Set("plain", "value"));
-    ExpectDone(db.ConfigSetMaxMemory(1));
+    ExpectDone(SetHandler::Handle(SetCommand{db, "plain", "value"}));
+    ExpectDone(ConfigSetHandler::Handle(ConfigSetCommand{db, 1}));
 
-    ExpectError(db.Sadd("plain", Args({"x"})), "wrong type");
-    ExpectString(db.Get("plain"), "value");
+    ExpectError(SAddHandler::Handle(SAddCommand{db, "plain", Args({"x"})}), "wrong type");
+    ExpectString(GetHandler::Handle(GetQuery{db, "plain"}), "value");
 }
 
 TEST(SetCommands, MoveOomDoesNotCreateDestinationOrRemoveSourceMember) {
     DataBase db;
 
-    ExpectInteger(db.Sadd("source", Args({"a"})), 1);
-    ExpectDone(db.ConfigSetMaxMemory(1));
+    ExpectInteger(SAddHandler::Handle(SAddCommand{db, "source", Args({"a"})}), 1);
+    ExpectDone(ConfigSetHandler::Handle(ConfigSetCommand{db, 1}));
 
     ExpectError(
-        db.Smove("source", "destination", "a"),
+        SMoveHandler::Handle(SMoveCommand{db, "source", "destination", "a"}),
         "OOM command not allowed when used memory > 'maxmemory'"
     );
-    ExpectArray(db.Smembers("source"), {"a"});
-    ExpectString(db.Type("destination"), "none");
+    ExpectArray(SMembersHandler::Handle(SMembersQuery{db, "source"}), {"a"});
+    ExpectString(TypeHandler::Handle(TypeQuery{db, "destination"}), "none");
 }
 
 TEST(SetCommands, AddEmptyMemberAndDuplicateEmptyMember) {
     DataBase db;
 
-    ExpectInteger(db.Sadd("set", std::vector<std::string>{"", ""}), 1);
-    ExpectInteger(db.Scard("set"), 1);
-    ExpectInteger(db.Sismember("set", ""), 1);
+    ExpectInteger(SAddHandler::Handle(SAddCommand{db, "set", std::vector<std::string>{"", ""}}), 1);
+    ExpectInteger(SCardHandler::Handle(SCardQuery{db, "set"}), 1);
+    ExpectInteger(SIsMemberHandler::Handle(SIsMemberQuery{db, "set", ""}), 1);
 }
 
 TEST(SetCommands, RemoveMultipleExistingMembers) {
     DataBase db;
 
-    ExpectInteger(db.Sadd("set", Args({"a", "b", "c"})), 3);
-    ExpectInteger(db.Srem("set", Args({"a", "c"})), 2);
-    ExpectArray(db.Smembers("set"), {"b"});
+    ExpectInteger(SAddHandler::Handle(SAddCommand{db, "set", Args({"a", "b", "c"})}), 3);
+    ExpectInteger(SRemHandler::Handle(SRemCommand{db, "set", Args({"a", "c"})}), 2);
+    ExpectArray(SMembersHandler::Handle(SMembersQuery{db, "set"}), {"b"});
 }
 
 TEST(SetCommands, RemovingLastMemberDeletesKey) {
     DataBase db;
 
-    ExpectInteger(db.Sadd("set", Args({"a"})), 1);
-    ExpectInteger(db.Srem("set", Args({"a"})), 1);
-    ExpectString(db.Type("set"), "none");
+    ExpectInteger(SAddHandler::Handle(SAddCommand{db, "set", Args({"a"})}), 1);
+    ExpectInteger(SRemHandler::Handle(SRemCommand{db, "set", Args({"a"})}), 1);
+    ExpectString(TypeHandler::Handle(TypeQuery{db, "set"}), "none");
 }
 
 TEST(SetCommands, SmembersReturnsSortedOrderFromStdSet) {
     DataBase db;
 
-    ExpectInteger(db.Sadd("set", Args({"c", "a", "b"})), 3);
-    ExpectArray(db.Smembers("set"), {"a", "b", "c"});
+    ExpectInteger(SAddHandler::Handle(SAddCommand{db, "set", Args({"c", "a", "b"})}), 3);
+    ExpectArray(SMembersHandler::Handle(SMembersQuery{db, "set"}), {"a", "b", "c"});
 }
 
 TEST(SetCommands, SunionIgnoresMissingKeys) {
     DataBase db;
 
-    ExpectInteger(db.Sadd("set", Args({"a"})), 1);
-    ExpectArray(db.Sunion(Args({"missing", "set"})), {"a"});
+    ExpectInteger(SAddHandler::Handle(SAddCommand{db, "set", Args({"a"})}), 1);
+    ExpectArray(SUnionHandler::Handle(SUnionQuery{db, Args({"missing", "set"})}), {"a"});
 }
 
 TEST(SetCommands, SunionOfOnlyMissingKeysIsEmpty) {
     DataBase db;
 
-    ExpectArray(db.Sunion(Args({"a", "b"})), {});
+    ExpectArray(SUnionHandler::Handle(SUnionQuery{db, Args({"a", "b"})}), {});
 }
 
 TEST(SetCommands, SdiffIgnoresMissingKeys) {
     DataBase db;
 
-    ExpectInteger(db.Sadd("set", Args({"a", "b"})), 2);
-    ExpectArray(db.Sdiff("set", Args({"missing"})), {"a", "b"});
+    ExpectInteger(SAddHandler::Handle(SAddCommand{db, "set", Args({"a", "b"})}), 2);
+    ExpectArray(SDiffHandler::Handle(SDiffQuery{db, "set", Args({"missing"})}), {"a", "b"});
 }
 
 TEST(SetCommands, SdiffWithMultipleSetsRemovesAllMatches) {
     DataBase db;
 
-    ExpectInteger(db.Sadd("first", Args({"a", "b", "c", "d"})), 4);
-    ExpectInteger(db.Sadd("second", Args({"b"})), 1);
-    ExpectInteger(db.Sadd("third", Args({"c", "d"})), 2);
-    ExpectArray(db.Sdiff("first", Args({"second", "third"})), {"a"});
+    ExpectInteger(SAddHandler::Handle(SAddCommand{db, "first", Args({"a", "b", "c", "d"})}), 4);
+    ExpectInteger(SAddHandler::Handle(SAddCommand{db, "second", Args({"b"})}), 1);
+    ExpectInteger(SAddHandler::Handle(SAddCommand{db, "third", Args({"c", "d"})}), 2);
+    ExpectArray(SDiffHandler::Handle(SDiffQuery{db, "first", Args({"second", "third"})}), {"a"});
 }
 
 TEST(SetCommands, SinterWithNoOtherKeysReturnsOriginalSet) {
     DataBase db;
 
-    ExpectInteger(db.Sadd("set", Args({"b", "a"})), 2);
-    ExpectArray(db.Sinter("set", {}), {"a", "b"});
+    ExpectInteger(SAddHandler::Handle(SAddCommand{db, "set", Args({"b", "a"})}), 2);
+    ExpectArray(SInterHandler::Handle(SInterQuery{db, "set", {}}), {"a", "b"});
 }
 
 TEST(SetCommands, SdiffWithNoOtherKeysReturnsOriginalSet) {
     DataBase db;
 
-    ExpectInteger(db.Sadd("set", Args({"b", "a"})), 2);
-    ExpectArray(db.Sdiff("set", {}), {"a", "b"});
+    ExpectInteger(SAddHandler::Handle(SAddCommand{db, "set", Args({"b", "a"})}), 2);
+    ExpectArray(SDiffHandler::Handle(SDiffQuery{db, "set", {}}), {"a", "b"});
 }
 
 TEST(SetCommands, SmoveToExistingDestinationKeepsUniqueMembers) {
     DataBase db;
 
-    ExpectInteger(db.Sadd("source", Args({"a"})), 1);
-    ExpectInteger(db.Sadd("destination", Args({"a"})), 1);
-    ExpectInteger(db.Smove("source", "destination", "a"), 1);
-    ExpectArray(db.Smembers("source"), {});
-    ExpectArray(db.Smembers("destination"), {"a"});
+    ExpectInteger(SAddHandler::Handle(SAddCommand{db, "source", Args({"a"})}), 1);
+    ExpectInteger(SAddHandler::Handle(SAddCommand{db, "destination", Args({"a"})}), 1);
+    ExpectInteger(SMoveHandler::Handle(SMoveCommand{db, "source", "destination", "a"}), 1);
+    EXPECT_EQ(db.ReadItem("source"), nullptr);
+    ExpectArray(SMembersHandler::Handle(SMembersQuery{db, "source"}), {});
+    ExpectArray(SMembersHandler::Handle(SMembersQuery{db, "destination"}), {"a"});
 }
 
 TEST(SetCommands, SmoveMissingMemberDoesNotCreateDestination) {
     DataBase db;
 
-    ExpectInteger(db.Sadd("source", Args({"a"})), 1);
-    ExpectInteger(db.Smove("source", "destination", "missing"), 0);
-    ExpectInteger(db.Exists(Args({"destination"})), 0);
+    ExpectInteger(SAddHandler::Handle(SAddCommand{db, "source", Args({"a"})}), 1);
+    ExpectInteger(SMoveHandler::Handle(SMoveCommand{db, "source", "destination", "missing"}), 0);
+    ExpectInteger(ExistsHandler::Handle(ExistsQuery{db, Args({"destination"})}), 0);
 }
 
 TEST(SetCommands, SmoveWrongTypeSourceDoesNotCreateDestination) {
     DataBase db;
 
-    ExpectDone(db.Set("source", "value"));
-    ExpectError(db.Smove("source", "destination", "value"), "wrong type");
-    ExpectInteger(db.Exists(Args({"destination"})), 0);
+    ExpectDone(SetHandler::Handle(SetCommand{db, "source", "value"}));
+    ExpectError(SMoveHandler::Handle(SMoveCommand{db, "source", "destination", "value"}), "wrong type");
+    ExpectInteger(ExistsHandler::Handle(ExistsQuery{db, Args({"destination"})}), 0);
 }
 
 TEST(SetCommands, SmoveWrongTypeDestinationDoesNotRemoveSourceMember) {
     DataBase db;
 
-    ExpectInteger(db.Sadd("source", Args({"a"})), 1);
-    ExpectDone(db.Set("destination", "value"));
-    ExpectError(db.Smove("source", "destination", "a"), "wrong type");
-    ExpectArray(db.Smembers("source"), {"a"});
+    ExpectInteger(SAddHandler::Handle(SAddCommand{db, "source", Args({"a"})}), 1);
+    ExpectDone(SetHandler::Handle(SetCommand{db, "destination", "value"}));
+    ExpectError(SMoveHandler::Handle(SMoveCommand{db, "source", "destination", "a"}), "wrong type");
+    ExpectArray(SMembersHandler::Handle(SMembersQuery{db, "source"}), {"a"});
 }
 
 TEST(SetCommands, SetOperationsRejectListValues) {
     DataBase db;
 
-    ExpectInteger(db.Rpush("list", Args({"x"})), 1);
-    ExpectError(db.Sadd("list", Args({"y"})), "wrong type");
-    ExpectError(db.Smembers("list"), "wrong type");
-    ExpectError(db.Scard("list"), "wrong type");
-    ExpectError(db.Sismember("list", "x"), "wrong type");
-    ExpectError(db.Srem("list", Args({"x"})), "wrong type");
+    ExpectInteger(PushList<RPushCommand>(db, "list", Args({"x"})), 1);
+    ExpectError(SAddHandler::Handle(SAddCommand{db, "list", Args({"y"})}), "wrong type");
+    ExpectError(SMembersHandler::Handle(SMembersQuery{db, "list"}), "wrong type");
+    ExpectError(SCardHandler::Handle(SCardQuery{db, "list"}), "wrong type");
+    ExpectError(SIsMemberHandler::Handle(SIsMemberQuery{db, "list", "x"}), "wrong type");
+    ExpectError(SRemHandler::Handle(SRemCommand{db, "list", Args({"x"})}), "wrong type");
 }
 
 TEST(SetCommands, SetOperationsRejectGeoValues) {
     DataBase db;
 
-    ExpectInteger(db.Geoadd("geo", Args({"10", "10", "p"})), 1);
-    ExpectError(db.Sadd("geo", Args({"x"})), "wrong type");
-    ExpectError(db.Smembers("geo"), "wrong type");
+    ExpectInteger(GeoAddHandler::Handle(GeoAddCommand{db, "geo", Args({"10", "10", "p"})}), 1);
+    ExpectError(SAddHandler::Handle(SAddCommand{db, "geo", Args({"x"})}), "wrong type");
+    ExpectError(SMembersHandler::Handle(SMembersQuery{db, "geo"}), "wrong type");
 }
 
 TEST(SetCommands, UnionIntersectionDifferenceRejectWrongTypeOperands) {
     DataBase db;
 
-    ExpectInteger(db.Sadd("set", Args({"a"})), 1);
-    ExpectDone(db.Set("plain", "value"));
+    ExpectInteger(SAddHandler::Handle(SAddCommand{db, "set", Args({"a"})}), 1);
+    ExpectDone(SetHandler::Handle(SetCommand{db, "plain", "value"}));
 
-    ExpectError(db.Sunion(Args({"set", "plain"})), "wrong type");
-    ExpectError(db.Sinter("set", Args({"plain"})), "wrong type");
-    ExpectError(db.Sdiff("set", Args({"plain"})), "wrong type");
+    ExpectError(SUnionHandler::Handle(SUnionQuery{db, Args({"set", "plain"})}), "wrong type");
+    ExpectError(SInterHandler::Handle(SInterQuery{db, "set", Args({"plain"})}), "wrong type");
+    ExpectError(SDiffHandler::Handle(SDiffQuery{db, "set", Args({"plain"})}), "wrong type");
 }
 
 TEST(SetCommands, DelRemovesSetKey) {
     DataBase db;
 
-    ExpectInteger(db.Sadd("set", Args({"a"})), 1);
-    ExpectInteger(db.Del(Args({"set"})), 1);
-    ExpectInteger(db.Scard("set"), 0);
+    ExpectInteger(SAddHandler::Handle(SAddCommand{db, "set", Args({"a"})}), 1);
+    ExpectInteger(DelHandler::Handle(DelCommand{db, Args({"set"})}), 1);
+    ExpectInteger(SCardHandler::Handle(SCardQuery{db, "set"}), 0);
 }
 
 TEST(SetCommands, SetCommandOverwritesSetValue) {
     DataBase db;
 
-    ExpectInteger(db.Sadd("set", Args({"a"})), 1);
-    ExpectDone(db.Set("set", "plain"));
-    ExpectString(db.Type("set"), "string");
-    ExpectString(db.Get("set"), "plain");
+    ExpectInteger(SAddHandler::Handle(SAddCommand{db, "set", Args({"a"})}), 1);
+    ExpectDone(SetHandler::Handle(SetCommand{db, "set", "plain"}));
+    ExpectString(TypeHandler::Handle(TypeQuery{db, "set"}), "string");
+    ExpectString(GetHandler::Handle(GetQuery{db, "set"}), "plain");
 }
 
 TEST(SetEquivalenceClasses, AddDuplicateRemoveMissingAndRemoveLast) {
     DataBase db;
-    ExpectInteger(db.Sadd("members", Args({"a", "a", "b"})), 2);
-    ExpectInteger(db.Sadd("members", Args({"a"})), 0);
-    ExpectInteger(db.Srem("members", Args({"missing", "a", "a"})), 1);
-    ExpectInteger(db.Scard("members"), 1);
-    ExpectInteger(db.Srem("members", Args({"b"})), 1);
-    ExpectString(db.Type("members"), "none");
-    ExpectArray(db.Smembers("members"), {});
+    ExpectInteger(SAddHandler::Handle(SAddCommand{db, "members", Args({"a", "a", "b"})}), 2);
+    ExpectInteger(SAddHandler::Handle(SAddCommand{db, "members", Args({"a"})}), 0);
+    ExpectInteger(SRemHandler::Handle(SRemCommand{db, "members", Args({"missing", "a", "a"})}), 1);
+    ExpectInteger(SCardHandler::Handle(SCardQuery{db, "members"}), 1);
+    ExpectInteger(SRemHandler::Handle(SRemCommand{db, "members", Args({"b"})}), 1);
+    ExpectString(TypeHandler::Handle(TypeQuery{db, "members"}), "none");
+    ExpectArray(SMembersHandler::Handle(SMembersQuery{db, "members"}), {});
 }
 
 TEST(SetEquivalenceClasses, SetAlgebraCoversEmptySingleAndOverlappingOperands) {
     DataBase db;
-    ExpectInteger(db.Sadd("left", Args({"a", "b"})), 2);
-    ExpectInteger(db.Sadd("right", Args({"b", "c"})), 2);
-    ExpectArray(db.Sunion(Args({"left"})), {"a", "b"});
-    ExpectArray(db.Sunion(Args({"missing", "missing2"})), {});
-    ExpectArray(db.Sdiff("left", Args({})), {"a", "b"});
-    ExpectArray(db.Sdiff("left", Args({"right"})), {"a"});
-    ExpectArray(db.Sdiff("missing", Args({"right"})), {});
-    ExpectArray(db.Sinter("left", Args({})), {"a", "b"});
-    ExpectArray(db.Sinter("left", Args({"right"})), {"b"});
-    ExpectArray(db.Sinter("left", Args({"missing"})), {});
+    ExpectInteger(SAddHandler::Handle(SAddCommand{db, "left", Args({"a", "b"})}), 2);
+    ExpectInteger(SAddHandler::Handle(SAddCommand{db, "right", Args({"b", "c"})}), 2);
+    ExpectArray(SUnionHandler::Handle(SUnionQuery{db, Args({"left"})}), {"a", "b"});
+    ExpectArray(SUnionHandler::Handle(SUnionQuery{db, Args({"missing", "missing2"})}), {});
+    ExpectArray(SDiffHandler::Handle(SDiffQuery{db, "left", Args({})}), {"a", "b"});
+    ExpectArray(SDiffHandler::Handle(SDiffQuery{db, "left", Args({"right"})}), {"a"});
+    ExpectArray(SDiffHandler::Handle(SDiffQuery{db, "missing", Args({"right"})}), {});
+    ExpectArray(SInterHandler::Handle(SInterQuery{db, "left", Args({})}), {"a", "b"});
+    ExpectArray(SInterHandler::Handle(SInterQuery{db, "left", Args({"right"})}), {"b"});
+    ExpectArray(SInterHandler::Handle(SInterQuery{db, "left", Args({"missing"})}), {});
 }

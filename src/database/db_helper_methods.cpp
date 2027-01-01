@@ -15,6 +15,47 @@
 #include <algorithm>
 #include <span>
 
+const RedisItem* DataBase::ReadItem(const std::string& key) const {
+    const auto it = data_.find(key);
+    if (it == data_.end() || IsExpired(it->second)) return nullptr;
+    return &it->second;
+}
+
+size_t DataBase::CountLiveKeys() const {
+    return static_cast<size_t>(std::ranges::count_if(data_, [](const auto& entry) {
+        return !IsExpired(entry.second);
+    }));
+}
+
+std::vector<std::string> DataBase::LiveKeys() const {
+    std::vector<std::string> keys;
+    for (const auto& [key, item] : data_) {
+        if (!IsExpired(item)) keys.push_back(key);
+    }
+    return keys;
+}
+
+DataBase::WriteStatus DataBase::WriteValue(
+    const std::string& key, Value value, ExpirationPolicy expiration
+) {
+    RedisItem replacement(std::move(value));
+    const auto* existing = ReadItem(key);
+    if (existing && expiration == ExpirationPolicy::Preserve) {
+        replacement.expired_at = existing->expired_at;
+    }
+
+    const size_t previous = existing ? ItemMemoryUsage(key, *existing) : 0;
+    const size_t next = ItemMemoryUsage(key, replacement);
+    if (next > previous && PossibleToAdd(next - previous)) {
+        return WriteStatus::OutOfMemory;
+    }
+
+    const auto observers = write_observers_;
+    data_.insert_or_assign(key, std::move(replacement));
+    for (const auto& observer : observers) observer(key);
+    return WriteStatus::Written;
+}
+
 const RedisItem* DataBase::FindItem(const std::string& key) const {
     auto it = data_.find(key);
     if (it == data_.end()) {
@@ -41,6 +82,15 @@ RedisItem* DataBase::FindItem(const std::string& key) {
     }
 
     return &it->second;
+}
+
+size_t DataBase::Erase(const std::string& key) {
+    const auto it = data_.find(key);
+    if (it == data_.end()) return 0;
+
+    const bool live = !IsExpired(it->second);
+    data_.erase(it);
+    return live ? 1 : 0;
 }
 
 bool DataBase::IsExpired(const RedisItem& item) {
@@ -88,32 +138,6 @@ std::optional<size_t> DataBase::NormalizeListIndex(int64_t index, size_t size) {
     }
 
     return static_cast<size_t>(real_index);
-}
-
-Result DataBase::PopList(
-    const std::string& key,
-    std::optional<size_t> count,
-    bool from_front)
-{
-    RedisItem* item = FindItem(key);
-    if (item == nullptr) {
-        return count.has_value() ? Result::Array({}) : Result::Nil();
-    }
-
-    auto* list = std::get_if<ListValue>(&item->value);
-    if (list == nullptr) return WrongTypeError();
-
-    if (!count.has_value()) {
-        std::string value = PopOneValue(*list, from_front);
-        EraseListIfEmpty(key, *list);
-        return Result::String(std::move(value));
-    }
-
-    std::vector<std::string> values =
-        PopManyValues(*list, count.value(), from_front);
-
-    EraseListIfEmpty(key, *list);
-    return Result::Array(std::move(values));
 }
 
 std::string DataBase::PopOneValue(ListValue& list, bool from_front) {
@@ -208,4 +232,7 @@ Result DataBase::OomError() {
 
 Result DataBase::WrongTypeError() {
     return Result::Error("wrong type");
+}
+void DataBase::SetMemoryLimit(size_t bytes) {
+    max_memory_ = bytes;
 }

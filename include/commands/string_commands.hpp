@@ -1,6 +1,6 @@
 #pragma once
 
-#include <commands/command_interface.hpp>
+#include <handlers/operation_adapter.hpp>
 #include <database/database.hpp>
 
 #include <string>
@@ -8,74 +8,86 @@
 #include <span>
 #include <cctype>
 
-class SetCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "SET";
-    }
-
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override 
-    {
-        if (args.size() != 2) {
-            return Result::Error("wrong number of arguments");
-        }
-
-        return database.Set(args[0], args[1]);
-    }
+struct SetCommand {
+    DataBase& database;
+    std::string key;
+    std::string value;
 };
 
-class GetCommand final : public ICommand {
+/**
+ * Replace a key with a string and clear its expiration.
+ * Complexity: Linear in the string bytes copied, plus destruction of any old collection.
+ * A configured memory limit can also require a scan of stored data.
+ */
+class SetHandler {
 public:
-    std::string_view Name() const noexcept override {
-        return "GET";
-    }
+    static constexpr std::string_view kName = "SET";
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override 
-    {
-        if (args.size() != 1) {
-            return Result::Error("wrong number of arguments");
-        }
+    [[nodiscard]] static std::variant<SetCommand, Result> Parse(
+        DataBase& database, std::span<const std::string> args
+    );
 
-        return database.Get(args[0]);
-    }
+    [[nodiscard]] static Result Handle(const SetCommand& message);
 };
 
-class StrLenCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "STRLEN";
-    }
-
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override 
-    {
-        if (args.size() != 1) {
-            return Result::Error("wrong number of arguments");
-        }
-
-        return database.Strlen(args[0]);
-    }
+struct GetQuery {
+    const DataBase& database;
+    std::string key;
 };
 
-class AppendCommand final : public ICommand {
+/**
+ * Return the string stored at a key.
+ * Complexity: O(1) lookup, plus copying the returned string.
+ */
+class GetHandler {
 public:
-    std::string_view Name() const noexcept override {
-        return "APPEND";
-    }
+    static constexpr std::string_view kName = "GET";
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override 
-    {
-        if (args.size() != 2) {
-            return Result::Error("wrong number of arguments");
-        }
+    [[nodiscard]] static std::variant<GetQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    );
 
-        return database.Append(args[0], args[1]);
-    }
+    [[nodiscard]] static Result Handle(const GetQuery& message);
+};
+
+struct StrLenQuery {
+    const DataBase& database;
+    std::string key;
+};
+
+/**
+ * Return the string length in bytes.
+ * Complexity: O(1).
+ */
+class StrLenHandler {
+public:
+    static constexpr std::string_view kName = "STRLEN";
+
+    [[nodiscard]] static std::variant<StrLenQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    );
+
+    [[nodiscard]] static Result Handle(const StrLenQuery& message);
+};
+
+struct AppendCommand {
+    DataBase& database;
+    std::string key;
+    std::string value;
+};
+
+/**
+ * Append a string and return the new length.
+ * Complexity: Linear in the appended bytes. Reallocation can also copy the old string.
+ * A configured memory limit can also require a scan of stored data.
+ */
+class AppendHandler {
+public:
+    static constexpr std::string_view kName = "APPEND";
+
+    [[nodiscard]] static std::variant<AppendCommand, Result> Parse(
+        DataBase& database, std::span<const std::string> args
+    );
+
+    [[nodiscard]] static Result Handle(const AppendCommand& message);
 };

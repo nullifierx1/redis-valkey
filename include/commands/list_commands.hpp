@@ -1,6 +1,7 @@
 #pragma once
 
-#include <commands/command_interface.hpp>
+#include <handlers/operation_adapter.hpp>
+#include <commands/detail/number_parser.hpp>
 #include <database/database.hpp>
 
 #include <optional>
@@ -13,45 +14,12 @@
 
 namespace list_detail {
 
-inline std::optional<size_t> ParseCount(const std::string& text) {
-    if (text.empty()) return std::nullopt;
-
-    size_t value = 0;
-    for (char ch : text) {
-        if (!std::isdigit(static_cast<unsigned char>(ch))) {
-            return std::nullopt;
-        }
-
-        value = value * 10 + static_cast<size_t>(ch - '0');
-    }
-    return value;
+[[nodiscard]] inline std::optional<size_t> ParseCount(const std::string& text) {
+    return NumberParser::ParseNonNegativeDecimal<size_t>(text);
 }
 
-inline std::optional<int64_t> ParseIndex(const std::string& text) {
-    if (text.empty()) return std::nullopt;
-
-    size_t pos = 0;
-    bool negative = false;
-    if (text[0] == '-') {
-        negative = true;
-        pos = 1;
-    }
-
-    if (pos == text.size()) return std::nullopt;
-
-    int64_t value = 0;
-    for (; pos < text.size(); ++pos) {
-        char ch = text[pos];
-
-        if (!std::isdigit(static_cast<unsigned char>(ch))) {
-            return std::nullopt;
-        }
-
-        value = value * 10 + static_cast<int64_t>(ch - '0');
-    }
-
-    if (negative) value = -value;
-    return value;
+[[nodiscard]] inline std::optional<int64_t> ParseIndex(const std::string& text) {
+    return NumberParser::ParseSignedDecimal<int64_t>(text);
 }
 
 inline std::optional<bool> ParseInsertPosition(const std::string& text) {
@@ -68,207 +36,134 @@ inline std::optional<bool> ParseInsertPosition(const std::string& text) {
 
 }  // namespace list_detail
 
-class LPushCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "LPUSH";
-    }
-
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
-        if (args.size() < 2) {
-            return Result::Error("wrong number of arguments");
-        }
-
-        return database.Lpush(args[0], args.subspan(1));
-    }
+struct LIndexQuery {
+    const DataBase& database;
+    std::string key;
+    int64_t index;
 };
 
-class RPushCommand final : public ICommand {
+/**
+ * Return the list element at the given index.
+ * Complexity: O(1) deque indexing, plus copying the element.
+ */
+class LIndexHandler {
 public:
-    std::string_view Name() const noexcept override {
-        return "RPUSH";
-    }
+    static constexpr std::string_view kName = "LINDEX";
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
-        if (args.size() < 2) {
-            return Result::Error("wrong number of arguments");
-        }
+    [[nodiscard]] static std::variant<LIndexQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    );
 
-        return database.Rpush(args[0], args.subspan(1));
-    }
+    [[nodiscard]] static Result Handle(const LIndexQuery& message);
 };
 
-class LLenCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "LLEN";
-    }
-
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
-        if (args.size() != 1) {
-            return Result::Error("wrong number of arguments");
-        }
-
-        return database.Llen(args[0]);
-    }
+struct LSetCommand {
+    DataBase& database;
+    std::string key;
+    int64_t index;
+    std::string value;
 };
 
-class LIndexCommand final : public ICommand {
+/**
+ * Replace the list element at the given index.
+ * Complexity: O(1) deque indexing, plus copying the replacement.
+ * A configured memory limit can also require a scan of stored data.
+ */
+class LSetHandler {
 public:
-    std::string_view Name() const noexcept override {
-        return "LINDEX";
-    }
+    static constexpr std::string_view kName = "LSET";
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
-        if (args.size() != 2) {
-            return Result::Error("wrong number of arguments");
-        }
+    [[nodiscard]] static std::variant<LSetCommand, Result> Parse(
+        DataBase& database, std::span<const std::string> args
+    );
 
-        auto index = list_detail::ParseIndex(args[1]);
-        if (!index.has_value()) {
-            return Result::Error("invalid index");
-        }
-
-        return database.Lindex(args[0], index.value());
-    }
+    [[nodiscard]] static Result Handle(const LSetCommand& message);
 };
 
-class LSetCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "LSET";
-    }
-
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
-        if (args.size() != 3) {
-            return Result::Error("wrong number of arguments");
-        }
-
-        auto index = list_detail::ParseIndex(args[1]);
-        if (!index.has_value()) {
-            return Result::Error("invalid index");
-        }
-
-        return database.Lset(args[0], index.value(), args[2]);
-    }
+struct LPopCommand {
+    DataBase& database;
+    std::string key;
+    std::optional<size_t> count;
 };
 
-class LPopCommand final : public ICommand {
+/**
+ * Remove and return elements from the head of the list.
+ * Complexity: O(N), where N is the number of elements removed.
+ */
+class LPopHandler {
 public:
-    std::string_view Name() const noexcept override {
-        return "LPOP";
-    }
+    static constexpr std::string_view kName = "LPOP";
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
-        if (args.size() != 1 && args.size() != 2) {
-            return Result::Error("wrong number of arguments");
-        }
+    [[nodiscard]] static std::variant<LPopCommand, Result> Parse(
+        DataBase& database, std::span<const std::string> args
+    );
 
-        if (args.size() == 1) {
-            return database.Lpop(args[0], std::nullopt);
-        }
-
-        auto count = list_detail::ParseCount(args[1]);
-        if (!count.has_value()) {
-            return Result::Error("invalid count");
-        }
-
-        return database.Lpop(args[0], count);
-    }
+    [[nodiscard]] static Result Handle(const LPopCommand& message);
 };
 
-class RPopCommand final : public ICommand {
-public:
-    std::string_view Name() const noexcept override {
-        return "RPOP";
-    }
-
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
-        if (args.size() != 1 && args.size() != 2) {
-            return Result::Error("wrong number of arguments");
-        }
-
-        if (args.size() == 1) {
-            return database.Rpop(args[0], std::nullopt);
-        }
-
-        auto count = list_detail::ParseCount(args[1]);
-        if (!count.has_value()) {
-            return Result::Error("invalid count");
-        }
-
-        return database.Rpop(args[0], count);
-    }
+struct RPopCommand {
+    DataBase& database;
+    std::string key;
+    std::optional<size_t> count;
 };
 
-class LInsertCommand final : public ICommand {
+/**
+ * Remove and return elements from the tail of the list.
+ * Complexity: O(N), where N is the number of elements removed.
+ */
+class RPopHandler {
 public:
-    std::string_view Name() const noexcept override {
-        return "LINSERT";
-    }
+    static constexpr std::string_view kName = "RPOP";
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
-        if (args.size() != 4) {
-            return Result::Error("wrong number of arguments");
-        }
+    [[nodiscard]] static std::variant<RPopCommand, Result> Parse(
+        DataBase& database, std::span<const std::string> args
+    );
 
-        auto insert_before = list_detail::ParseInsertPosition(args[1]);
-        if (!insert_before.has_value()) {
-            return Result::Error("invalid insert position");
-        }
-
-        return database.Linsert(
-            args[0], insert_before.value(), 
-            args[2], args[3]
-        );
-    }
+    [[nodiscard]] static Result Handle(const RPopCommand& message);
 };
 
-class LRangeCommand final : public ICommand {
+struct LInsertCommand {
+    DataBase& database;
+    std::string key;
+    bool insert_before;
+    std::string pivot;
+    std::string value;
+};
+
+/**
+ * Insert a value before or after a pivot.
+ * Complexity: O(N), where N is the list length.
+ * A configured memory limit can also require a scan of stored data.
+ */
+class LInsertHandler {
 public:
-    std::string_view Name() const noexcept override {
-        return "LRANGE";
-    }
+    static constexpr std::string_view kName = "LINSERT";
 
-    Result Execute(
-        DataBase& database,
-        std::span<const std::string> args) const override
-    {
-        if (args.size() != 3) {
-            return Result::Error("wrong number of arguments");
-        }
+    [[nodiscard]] static std::variant<LInsertCommand, Result> Parse(
+        DataBase& database, std::span<const std::string> args
+    );
 
-        auto start = list_detail::ParseIndex(args[1]);
-        auto stop = list_detail::ParseIndex(args[2]);
+    [[nodiscard]] static Result Handle(const LInsertCommand& message);
+};
 
-        if (!start.has_value() || !stop.has_value()) {
-            return Result::Error("invalid index");
-        }
+struct LRangeQuery {
+    const DataBase& database;
+    std::string key;
+    int64_t start;
+    int64_t stop;
+};
 
-        return database.Lrange(args[0], start.value(), stop.value());
-    }
+/**
+ * Return an inclusive range of list elements.
+ * Complexity: O(N), where N is the number of elements returned. The deque supports direct indexing.
+ */
+class LRangeHandler {
+public:
+    static constexpr std::string_view kName = "LRANGE";
+
+    [[nodiscard]] static std::variant<LRangeQuery, Result> Parse(
+        const DataBase& database, std::span<const std::string> args
+    );
+
+    [[nodiscard]] static Result Handle(const LRangeQuery& message);
 };
