@@ -120,9 +120,12 @@ Result SMoveHandler::Handle(const SMoveCommand& message) {
         return DataBase::OomError();
     }
 
+    if (source == destination) return Result::Integer(1);
+
     set2 = database.GetOrCreateValue<SetValue>(destination);
-    set1->data.erase(member);
     set2->data.emplace(member);
+    set1->data.erase(member);
+    if (set1->data.empty()) (void)database.Erase(source);
 
     return Result::Integer(1);
 }

@@ -171,6 +171,7 @@ TEST(SetCommands, SmoveToExistingDestinationKeepsUniqueMembers) {
     ExpectInteger(SAddHandler::Handle(SAddCommand{db, "source", Args({"a"})}), 1);
     ExpectInteger(SAddHandler::Handle(SAddCommand{db, "destination", Args({"a"})}), 1);
     ExpectInteger(SMoveHandler::Handle(SMoveCommand{db, "source", "destination", "a"}), 1);
+    EXPECT_EQ(db.ReadItem("source"), nullptr);
     ExpectArray(SMembersHandler::Handle(SMembersQuery{db, "source"}), {});
     ExpectArray(SMembersHandler::Handle(SMembersQuery{db, "destination"}), {"a"});
 }
