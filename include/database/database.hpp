@@ -16,30 +16,26 @@
 
 class DataBase {
 public:
-    /* other methods */
-    void SetMaxMemory(size_t bytes);
+    enum class WriteStatus { Written, OutOfMemory };
+    enum class ExpirationPolicy { Preserve, Clear };
+    using WriteObserver = std::function<void(const std::string&)>;
 
     [[nodiscard]] const RedisItem* ReadItem(const std::string& key) const;
     [[nodiscard]] size_t CountLiveKeys() const;
     [[nodiscard]] std::vector<std::string> LiveKeys() const;
 
-    using WriteObserver = std::function<void(const std::string&)>;
-    void AddWriteObserver(WriteObserver observer) {
-        write_observers_.push_back(std::move(observer));
-    }
-
-    enum class WriteStatus { Written, OutOfMemory };
-
-    [[nodiscard]] WriteStatus WriteValue(const std::string& key, Value value);
-
-    [[nodiscard]] const RedisItem* FindItem(const std::string& key) const;
+    [[nodiscard]] WriteStatus WriteValue(
+        const std::string& key, Value value, ExpirationPolicy expiration
+    );
     [[nodiscard]] RedisItem* FindItem(const std::string& key);
     [[nodiscard]] size_t Erase(const std::string& key) { return data_.erase(key); }
     void Clear() { data_.clear(); }
-    void Store(std::string key, RedisItem item) {
-        data_.insert_or_assign(std::move(key), std::move(item));
+
+    [[nodiscard]] size_t MemoryLimit() const { return max_memory_; }
+    void SetMemoryLimit(size_t bytes);
+    void AddWriteObserver(WriteObserver observer) {
+        write_observers_.push_back(std::move(observer));
     }
-    [[nodiscard]] size_t MaxMemory() const { return max_memory_; }
 
     static std::string PopOneValue(ListValue& list, bool from_front);
     static std::vector<std::string> PopManyValues(
@@ -76,6 +72,7 @@ public:
 
 private:
     friend class DataBaseTestAccess;
+    [[nodiscard]] const RedisItem* FindItem(const std::string& key) const;
     static bool IsExpired(const RedisItem& item);
     mutable std::unordered_map<std::string, RedisItem> data_;
     size_t max_memory_ = 0;

@@ -35,23 +35,23 @@ std::vector<std::string> DataBase::LiveKeys() const {
     return keys;
 }
 
-DataBase::WriteStatus DataBase::WriteValue(const std::string& key, Value value) {
-    const auto memory_usage = [](const Value& stored) {
-        return std::visit([](const auto& typed) { return typed.MemoryUsage(); }, stored);
-    };
+DataBase::WriteStatus DataBase::WriteValue(
+    const std::string& key, Value value, ExpirationPolicy expiration
+) {
+    RedisItem replacement(std::move(value));
     const auto* existing = ReadItem(key);
-    const auto previous = existing ? memory_usage(existing->value) : 0;
-    const auto next = memory_usage(value);
+    if (existing && expiration == ExpirationPolicy::Preserve) {
+        replacement.expired_at = existing->expired_at;
+    }
+
+    const size_t previous = existing ? ItemMemoryUsage(key, *existing) : 0;
+    const size_t next = ItemMemoryUsage(key, replacement);
     if (next > previous && PossibleToAdd(next - previous)) {
         return WriteStatus::OutOfMemory;
     }
 
     const auto observers = write_observers_;
-    if (auto* item = FindItem(key)) {
-        item->value = std::move(value);
-    } else {
-        data_.try_emplace(key, std::move(value));
-    }
+    data_.insert_or_assign(key, std::move(replacement));
     for (const auto& observer : observers) observer(key);
     return WriteStatus::Written;
 }
@@ -224,6 +224,6 @@ Result DataBase::OomError() {
 Result DataBase::WrongTypeError() {
     return Result::Error("wrong type");
 }
-void DataBase::SetMaxMemory(size_t bytes) {
+void DataBase::SetMemoryLimit(size_t bytes) {
     max_memory_ = bytes;
 }

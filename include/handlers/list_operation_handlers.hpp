@@ -41,7 +41,9 @@ public:
         }
 
         const auto length = static_cast<int64_t>(next.data.size());
-        const auto status = command.database.WriteValue(command.key, Value{std::move(next)});
+        const auto status = command.database.WriteValue(
+            command.key, Value{std::move(next)}, DataBase::ExpirationPolicy::Preserve
+        );
         if (status == DataBase::WriteStatus::OutOfMemory) {
             return Result::Error("OOM command not allowed when used memory > 'maxmemory'");
         }

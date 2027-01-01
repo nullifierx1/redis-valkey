@@ -64,7 +64,7 @@ TEST(CommonCommands, MemoryUsageReportsNilForMissingKeyAndGrowsWithData) {
 
 TEST(CommonCommands, MaxMemoryRejectsGrowingWritesAndRollsBack) {
     DataBase db;
-    db.SetMaxMemory(1);
+    db.SetMemoryLimit(1);
 
     ExpectError(
         SetHandler::Handle(SetCommand{db, "key", "value"}),

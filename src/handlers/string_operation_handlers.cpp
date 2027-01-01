@@ -16,15 +16,10 @@ Result SetHandler::Handle(const SetCommand& message) {
     const auto& key = message.key;
     const auto& value = message.value;
 
-    RedisItem item(Value{StringValue{value}});
-    const size_t new_usage = DataBase::ItemMemoryUsage(key, item);
-    const RedisItem* old_item = database.FindItem(key);
-    const size_t old_usage = old_item == nullptr ? 0 : DataBase::ItemMemoryUsage(key, *old_item);
-    if (new_usage > old_usage && database.PossibleToAdd(new_usage - old_usage)) {
-        return DataBase::OomError();
-    }
-
-    database.Store(key, std::move(item));
+    const auto status = database.WriteValue(
+        key, Value{StringValue{value}}, DataBase::ExpirationPolicy::Clear
+    );
+    if (status == DataBase::WriteStatus::OutOfMemory) return DataBase::OomError();
     return Result::Done();
 }
 

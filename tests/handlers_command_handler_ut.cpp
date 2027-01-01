@@ -349,7 +349,7 @@ TEST(CommandHandler, ListQueriesReadOnlyTheSelectedDatabase) {
     ExpectInteger(handler.Execute(second, parser.Parse("RPUSH items c")), 1);
     ExpectInteger(handler.Execute(first, parser.Parse("llen items")), 2);
     ExpectInteger(handler.Execute(second, parser.Parse("LLEN items")), 1);
-    first.SetMaxMemory(1);
+    first.SetMemoryLimit(1);
     ExpectError(handler.Execute(first, parser.Parse("RPUSH items rejected")),
                 "OOM command not allowed when used memory > 'maxmemory'");
     ExpectInteger(handler.Execute(first, parser.Parse("LLEN items")), 2);

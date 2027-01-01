@@ -17,7 +17,7 @@ bool ParseArgs(int argc, char** argv, DataBase& db) {
             return false;
         }
 
-        db.SetMaxMemory(max_memory.value());
+        db.SetMemoryLimit(max_memory.value());
     } else if (argc != 1) {
         std::cerr << "(error) usage: valkey [--maxmemory <bytes>]\n";
         return false;

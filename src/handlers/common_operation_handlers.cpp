@@ -145,12 +145,12 @@ Result ConfigSetHandler::Handle(const ConfigSetCommand& message) {
     auto& database = message.database;
     const auto& bytes = message.bytes;
 
-    database.SetMaxMemory(bytes);
+    database.SetMemoryLimit(bytes);
     return Result::Done();
 }
 
 Result ConfigGetHandler::Handle(const ConfigGetQuery& message) {
     auto& database = message.database;
 
-    return Result::Integer(static_cast<int64_t>(database.MaxMemory()));
+    return Result::Integer(static_cast<int64_t>(database.MemoryLimit()));
 }
