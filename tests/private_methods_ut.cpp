@@ -514,3 +514,15 @@ TEST(DataBasePrivate, OomErrorMessageMatchesReadme) {
         "OOM command not allowed when used memory > 'maxmemory'"
     );
 }
+
+TEST(DataBasePrivate, DelDoesNotCountExpiredKeys) {
+    DataBaseTestAccess db;
+    RedisItem expired(Value{StringValue{"value"}});
+    expired.expired_at = std::chrono::steady_clock::now() - std::chrono::seconds(1);
+    db.data_.emplace("expired", std::move(expired));
+    ExpectDone(SetHandler::Handle(SetCommand{db, "live", "value"}));
+
+    const auto keys = Args({"expired", "live", "live"});
+    ExpectInteger(DelHandler::Handle(DelCommand{db, keys}), 1);
+    EXPECT_TRUE(db.data_.empty());
+}

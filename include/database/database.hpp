@@ -28,7 +28,7 @@ public:
         const std::string& key, Value value, ExpirationPolicy expiration
     );
     [[nodiscard]] RedisItem* FindItem(const std::string& key);
-    [[nodiscard]] size_t Erase(const std::string& key) { return data_.erase(key); }
+    [[nodiscard]] size_t Erase(const std::string& key);
     void Clear() { data_.clear(); }
 
     [[nodiscard]] size_t MemoryLimit() const { return max_memory_; }

@@ -84,6 +84,15 @@ RedisItem* DataBase::FindItem(const std::string& key) {
     return &it->second;
 }
 
+size_t DataBase::Erase(const std::string& key) {
+    const auto it = data_.find(key);
+    if (it == data_.end()) return 0;
+
+    const bool live = !IsExpired(it->second);
+    data_.erase(it);
+    return live ? 1 : 0;
+}
+
 bool DataBase::IsExpired(const RedisItem& item) {
     return item.expired_at.has_value() &&
            std::chrono::steady_clock::now() >= item.expired_at.value();
