@@ -11,7 +11,6 @@ struct SAddCommand {
 
 /**
  * Add members and return how many were new.
- *
  * Complexity: Logarithmic per insertion in the size of the set.
  * A configured memory limit can also require a scan of stored data.
  */
@@ -33,7 +32,6 @@ struct SMembersQuery {
 
 /**
  * Return all members of the set.
- *
  * Complexity: O(N), where N is the set size.
  */
 class SMembersHandler {
@@ -54,7 +52,6 @@ struct SCardQuery {
 
 /**
  * Return the number of members in the set.
- *
  * Complexity: O(1).
  */
 class SCardHandler {
@@ -76,7 +73,6 @@ struct SIsMemberQuery {
 
 /**
  * Check whether the set contains a member.
- *
  * Complexity: O(log N), where N is the set size. The backing set is ordered.
  */
 class SIsMemberHandler {
@@ -98,7 +94,6 @@ struct SRemCommand {
 
 /**
  * Remove the given members from the set.
- *
  * Complexity: Logarithmic per requested member in the size of the set.
  */
 class SRemHandler {
@@ -121,7 +116,6 @@ struct SMoveCommand {
 
 /**
  * Move a member from one set to another.
- *
  * Complexity: Logarithmic in the sizes of the two sets.
  * A configured memory limit can also require a scan of stored data.
  */
@@ -144,7 +138,6 @@ struct SDiffQuery {
 
 /**
  * Return the first set minus the remaining sets.
- *
  * Complexity: Each subtraction scans the two inputs and builds a new ordered set.
  */
 class SDiffHandler {
@@ -165,7 +158,6 @@ struct SUnionQuery {
 
 /**
  * Return the union of the input sets.
- *
  * Complexity: O(N log N), where N is the total number of input members.
  */
 class SUnionHandler {
@@ -187,7 +179,6 @@ struct SInterQuery {
 
 /**
  * Return the members shared by all input sets.
- *
  * Complexity: Each intersection scans the two inputs and builds a new ordered set.
  */
 class SInterHandler {

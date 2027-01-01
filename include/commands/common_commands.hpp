@@ -66,7 +66,6 @@ struct ExistsQuery {
 
 /**
  * Count the existing keys among the arguments.
- *
  * Complexity: O(N), where N is the number of keys passed.
  */
 class ExistsHandler {
@@ -87,7 +86,6 @@ struct TypeQuery {
 
 /**
  * Report the stored value type.
- *
  * Complexity: O(1).
  */
 class TypeHandler {
@@ -108,7 +106,6 @@ struct DelCommand {
 
 /**
  * Remove the given keys and return how many existed.
- *
  * Complexity: O(N) for N keys, plus destruction of their values.
  */
 class DelHandler {
@@ -128,7 +125,6 @@ struct DbSizeQuery {
 
 /**
  * Count the live keys in the database.
- *
  * Complexity: O(N) over stored keys. Valkey documents O(1).
  */
 class DbSizeHandler {
@@ -148,7 +144,6 @@ struct FlushDbCommand {
 
 /**
  * Remove all keys from the database.
- *
  * Complexity: Linear in the number of keys and stored collection elements.
  */
 class FlushDbHandler {
@@ -169,7 +164,6 @@ struct KeysQuery {
 
 /**
  * Find live keys matching the pattern.
- *
  * Complexity: O(N) over keys for bounded matching cost. Regex matching can add work.
  */
 class KeysHandler {
@@ -191,7 +185,6 @@ struct ExpireCommand {
 
 /**
  * Set a key expiration, or delete the key for a zero timeout.
- *
  * Complexity: O(1) to set the timeout. Deletion also destroys the stored value.
  */
 class ExpireHandler {
@@ -212,7 +205,6 @@ struct TtlQuery {
 
 /**
  * Report the remaining lifetime in seconds.
- *
  * Complexity: O(1).
  */
 class TtlHandler {
@@ -233,7 +225,6 @@ struct MemoryUsageQuery {
 
 /**
  * Estimate the memory used by a key and its value.
- *
  * Complexity: O(N) over the value elements. Valkey can sample collections.
  */
 class MemoryUsageHandler {
@@ -254,7 +245,6 @@ struct ConfigSetCommand {
 
 /**
  * Set the database memory limit.
- *
  * Complexity: O(1) after parsing the value.
  */
 class ConfigSetHandler {
@@ -274,7 +264,6 @@ struct ConfigGetQuery {
 
 /**
  * Read the database memory limit.
- *
  * Complexity: O(1).
  */
 class ConfigGetHandler {

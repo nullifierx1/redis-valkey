@@ -34,7 +34,6 @@ public:
     // Key lookup and enumeration
     /**
      * Look up a live record without removing expired entries.
-     *
      * Expected complexity: O(1).
      *
      * @param key Key to look up.
@@ -43,7 +42,6 @@ public:
     [[nodiscard]] const RedisItem* ReadItem(const std::string& key) const;
     /**
      * Count keys that have not expired.
-     *
      * Complexity: O(N) for N stored keys.
      *
      * @return The number of live keys.
@@ -51,7 +49,6 @@ public:
     [[nodiscard]] size_t CountLiveKeys() const;
     /**
      * Copy the names of all live keys.
-     *
      * Complexity: O(N) for N stored keys, plus copying the returned names.
      *
      * @return The live key names in unspecified order.
@@ -72,7 +69,6 @@ public:
     );
     /**
      * Look up a live record and remove it if expired.
-     *
      * Expected complexity: O(1), plus destruction of an expired value.
      *
      * @param key Key to look up.
@@ -81,7 +77,6 @@ public:
     [[nodiscard]] RedisItem* FindItem(const std::string& key);
     /**
      * Remove a key, including any expired record still stored for it.
-     *
      * Expected complexity: O(1), plus destruction of the removed value.
      *
      * @param key Key to remove.
@@ -123,23 +118,18 @@ public:
     // Value initialization
 
     /**
-     * Get the requested value type or initialize a missing or expired key.
-     *
+     * Return a mutable value, creating an empty value for a missing or expired key.
      * Expected complexity: O(1), plus destruction of an expired value.
+     *
+     * The caller must enforce the memory limit and handle write notifications.
      *
      * @tparam T Stored value type to retrieve or initialize.
      * @param key Key to look up.
-     * @return The value, or nullptr if a live key has a different type.
+     * @return A mutable pointer, or nullptr if a live key has a different type.
      */
     template <typename T>
     T* GetOrCreateValue(const std::string& key) {
         auto it = data_.find(key);
-    /**
-     * Check the record expiration against the monotonic clock in O(1).
-     *
-     * @param item Record to check.
-     * @return True if the expiration has been reached.
-     */
         if (it != data_.end() && IsExpired(it->second)) {
             data_.erase(it);
             it = data_.end();
@@ -171,7 +161,6 @@ private:
 
     /**
      * Look up a live record and remove it if expired.
-     *
      * Expected complexity: O(1), plus destruction of an expired value.
      *
      * @param key Key to look up.

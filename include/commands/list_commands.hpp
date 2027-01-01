@@ -44,7 +44,6 @@ struct LIndexQuery {
 
 /**
  * Return the list element at the given index.
- *
  * Complexity: O(1) deque indexing, plus copying the element.
  */
 class LIndexHandler {
@@ -67,7 +66,6 @@ struct LSetCommand {
 
 /**
  * Replace the list element at the given index.
- *
  * Complexity: O(1) deque indexing, plus copying the replacement.
  * A configured memory limit can also require a scan of stored data.
  */
@@ -90,7 +88,6 @@ struct LPopCommand {
 
 /**
  * Remove and return elements from the head of the list.
- *
  * Complexity: O(N), where N is the number of elements removed.
  */
 class LPopHandler {
@@ -112,7 +109,6 @@ struct RPopCommand {
 
 /**
  * Remove and return elements from the tail of the list.
- *
  * Complexity: O(N), where N is the number of elements removed.
  */
 class RPopHandler {
@@ -136,7 +132,6 @@ struct LInsertCommand {
 
 /**
  * Insert a value before or after a pivot.
- *
  * Complexity: O(N), where N is the list length.
  * A configured memory limit can also require a scan of stored data.
  */
@@ -160,7 +155,6 @@ struct LRangeQuery {
 
 /**
  * Return an inclusive range of list elements.
- *
  * Complexity: O(N), where N is the number of elements returned. The deque supports direct indexing.
  */
 class LRangeHandler {

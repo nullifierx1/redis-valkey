@@ -11,7 +11,6 @@ struct GeoAddCommand {
 
 /**
  * Add or update geographic members.
- *
  * Complexity: O(N) on average for N input members using hash lookups.
  * A configured memory limit can also require a scan of stored data.
  */
@@ -34,7 +33,6 @@ struct GeoPosQuery {
 
 /**
  * Return the coordinates of the requested members.
- *
  * Complexity: O(N), where N is the number of requested members.
  */
 class GeoPosHandler {
@@ -58,7 +56,6 @@ struct GeoDistQuery {
 
 /**
  * Return the distance between two geographic members.
- *
  * Complexity: O(1).
  */
 class GeoDistHandler {
@@ -80,7 +77,6 @@ struct GeoSearchQuery {
 
 /**
  * Find geographic members within the search radius.
- *
  * Complexity: O(N) over indexed members, plus O(M log M) when sorting M matches.
  */
 class GeoSearchHandler {
@@ -103,7 +99,6 @@ struct GeoSearchStoreCommand {
 
 /**
  * Find geographic members and store the matches.
- *
  * Complexity: O(N) over indexed members, plus O(M log M) when sorting M matches and destruction of the old destination.
  * A configured memory limit can also require a scan of stored data.
  */

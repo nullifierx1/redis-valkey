@@ -10,7 +10,6 @@
 
 /**
  * Insert elements at the head or tail of a list.
- *
  * Complexity: O(N + M) for N existing elements and M new elements. Valkey only traverses the new elements.
  * A configured memory limit can also require a scan of stored data.
  */
@@ -35,7 +34,6 @@ using RPushHandler = ListPushHandler<RPushCommand>;
 
 /**
  * Return the number of elements in the list.
- *
  * Complexity: O(1).
  */
 class LLenHandler {
