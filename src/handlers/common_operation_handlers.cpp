@@ -63,9 +63,7 @@ Result DelHandler::Handle(const DelCommand& message) {
 Result DbSizeHandler::Handle(const DbSizeQuery& message) {
     auto& database = message.database;
 
-    return Result::Integer(static_cast<int64_t>(std::ranges::count_if(database.Entries(), [](const auto& entry) {
-        return !DataBase::IsExpired(entry.second);
-    })));
+    return Result::Integer(static_cast<int64_t>(database.CountLiveKeys()));
 }
 
 Result FlushDbHandler::Handle(const FlushDbCommand& message) {
@@ -82,9 +80,9 @@ Result KeysHandler::Handle(const KeysQuery& message) {
     std::regex regex_pattern(DataBase::MakeRegexPattern(pattern));
 
     std::vector<std::string> result;
-    for (const auto& [key, item] : database.Entries()) {
-        if (std::regex_match(key, regex_pattern) && !DataBase::IsExpired(item)) {
-            result.push_back(key);
+    for (auto& key : database.LiveKeys()) {
+        if (std::regex_match(key, regex_pattern)) {
+            result.push_back(std::move(key));
         }
     }
 

@@ -19,7 +19,9 @@ public:
     /* other methods */
     void SetMaxMemory(size_t bytes);
 
-    [[nodiscard]] const Value* ReadValue(const std::string& key) const;
+    [[nodiscard]] const RedisItem* ReadItem(const std::string& key) const;
+    [[nodiscard]] size_t CountLiveKeys() const;
+    [[nodiscard]] std::vector<std::string> LiveKeys() const;
 
     using WriteObserver = std::function<void(const std::string&)>;
     void AddWriteObserver(WriteObserver observer) {
@@ -37,11 +39,7 @@ public:
     void Store(std::string key, RedisItem item) {
         data_.insert_or_assign(std::move(key), std::move(item));
     }
-    [[nodiscard]] const RedisItem* ReadItem(const std::string& key) const;
-    [[nodiscard]] const auto& Entries() const { return data_; }
     [[nodiscard]] size_t MaxMemory() const { return max_memory_; }
-
-    friend class DataBaseTestAccess;
 
     static std::string PopOneValue(ListValue& list, bool from_front);
     static std::vector<std::string> PopManyValues(
@@ -66,7 +64,6 @@ public:
 
     static std::string MakeRegexPattern(const std::string& pattern);
     static std::optional<size_t> NormalizeListIndex(int64_t index, size_t size);
-    static bool IsExpired(const RedisItem& item);
     static size_t ItemMemoryUsage(const std::string& key, const RedisItem& item);
     static size_t ValuesMemoryUsage(std::span<const std::string> values);
 
@@ -78,6 +75,8 @@ public:
     static Result WrongTypeError();
 
 private:
+    friend class DataBaseTestAccess;
+    static bool IsExpired(const RedisItem& item);
     mutable std::unordered_map<std::string, RedisItem> data_;
     size_t max_memory_ = 0;
     std::vector<WriteObserver> write_observers_;

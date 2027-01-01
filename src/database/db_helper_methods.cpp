@@ -21,17 +21,26 @@ const RedisItem* DataBase::ReadItem(const std::string& key) const {
     return &it->second;
 }
 
-const Value* DataBase::ReadValue(const std::string& key) const {
-    const auto* item = ReadItem(key);
-    return item ? &item->value : nullptr;
+size_t DataBase::CountLiveKeys() const {
+    return static_cast<size_t>(std::ranges::count_if(data_, [](const auto& entry) {
+        return !IsExpired(entry.second);
+    }));
+}
+
+std::vector<std::string> DataBase::LiveKeys() const {
+    std::vector<std::string> keys;
+    for (const auto& [key, item] : data_) {
+        if (!IsExpired(item)) keys.push_back(key);
+    }
+    return keys;
 }
 
 DataBase::WriteStatus DataBase::WriteValue(const std::string& key, Value value) {
     const auto memory_usage = [](const Value& stored) {
         return std::visit([](const auto& typed) { return typed.MemoryUsage(); }, stored);
     };
-    const auto* existing = ReadValue(key);
-    const auto previous = existing ? memory_usage(*existing) : 0;
+    const auto* existing = ReadItem(key);
+    const auto previous = existing ? memory_usage(existing->value) : 0;
     const auto next = memory_usage(value);
     if (next > previous && PossibleToAdd(next - previous)) {
         return WriteStatus::OutOfMemory;

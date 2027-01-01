@@ -26,8 +26,8 @@ public:
 
     [[nodiscard]] static Result Handle(const Command& command) {
         ListValue next;
-        if (const auto* stored = command.database.ReadValue(command.key)) {
-            const auto* list = std::get_if<ListValue>(stored);
+        if (const auto* stored = command.database.ReadItem(command.key)) {
+            const auto* list = std::get_if<ListValue>(&stored->value);
             if (!list) return Result::Error("wrong type");
             next = *list;
         }
@@ -64,10 +64,10 @@ public:
     }
 
     [[nodiscard]] static Result Handle(const LLenQuery& query) {
-        const auto* value = query.database.ReadValue(query.key);
+        const auto* value = query.database.ReadItem(query.key);
         if (!value) return Result::Integer(0);
 
-        const auto* list = std::get_if<ListValue>(value);
+        const auto* list = std::get_if<ListValue>(&value->value);
         if (!list) return Result::Error("wrong type");
         return Result::Integer(static_cast<int64_t>(list->data.size()));
     }
