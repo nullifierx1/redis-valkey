@@ -15,9 +15,9 @@ struct SetCommand {
 };
 
 /**
- * @brief Replace a key with a string and clear its expiration.
- * @par Complexity
- * Linear in the string bytes copied, plus destruction of any old collection.
+ * Replace a key with a string and clear its expiration.
+ *
+ * Complexity: Linear in the string bytes copied, plus destruction of any old collection.
  * A configured memory limit can also require a scan of stored data.
  */
 class SetHandler {
@@ -37,9 +37,9 @@ struct GetQuery {
 };
 
 /**
- * @brief Return the string stored at a key.
- * @par Complexity
- * O(1) lookup, plus copying the returned string.
+ * Return the string stored at a key.
+ *
+ * Complexity: O(1) lookup, plus copying the returned string.
  */
 class GetHandler {
 public:
@@ -58,9 +58,9 @@ struct StrLenQuery {
 };
 
 /**
- * @brief Return the string length in bytes.
- * @par Complexity
- * O(1).
+ * Return the string length in bytes.
+ *
+ * Complexity: O(1).
  */
 class StrLenHandler {
 public:
@@ -80,9 +80,9 @@ struct AppendCommand {
 };
 
 /**
- * @brief Append a string and return the new length.
- * @par Complexity
- * Linear in the appended bytes. Reallocation can also copy the old string.
+ * Append a string and return the new length.
+ *
+ * Complexity: Linear in the appended bytes. Reallocation can also copy the old string.
  * A configured memory limit can also require a scan of stored data.
  */
 class AppendHandler {

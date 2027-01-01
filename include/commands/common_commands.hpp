@@ -65,9 +65,9 @@ struct ExistsQuery {
 };
 
 /**
- * @brief Count the existing keys among the arguments.
- * @par Complexity
- * O(N), where N is the number of keys passed.
+ * Count the existing keys among the arguments.
+ *
+ * Complexity: O(N), where N is the number of keys passed.
  */
 class ExistsHandler {
 public:
@@ -86,9 +86,9 @@ struct TypeQuery {
 };
 
 /**
- * @brief Report the stored value type.
- * @par Complexity
- * O(1).
+ * Report the stored value type.
+ *
+ * Complexity: O(1).
  */
 class TypeHandler {
 public:
@@ -107,9 +107,9 @@ struct DelCommand {
 };
 
 /**
- * @brief Remove the given keys and return how many existed.
- * @par Complexity
- * O(N) for N keys, plus destruction of their values.
+ * Remove the given keys and return how many existed.
+ *
+ * Complexity: O(N) for N keys, plus destruction of their values.
  */
 class DelHandler {
 public:
@@ -127,9 +127,9 @@ struct DbSizeQuery {
 };
 
 /**
- * @brief Count the live keys in the database.
- * @par Complexity
- * O(N) over stored keys. Valkey documents O(1).
+ * Count the live keys in the database.
+ *
+ * Complexity: O(N) over stored keys. Valkey documents O(1).
  */
 class DbSizeHandler {
 public:
@@ -147,9 +147,9 @@ struct FlushDbCommand {
 };
 
 /**
- * @brief Remove all keys from the database.
- * @par Complexity
- * Linear in the number of keys and stored collection elements.
+ * Remove all keys from the database.
+ *
+ * Complexity: Linear in the number of keys and stored collection elements.
  */
 class FlushDbHandler {
 public:
@@ -168,9 +168,9 @@ struct KeysQuery {
 };
 
 /**
- * @brief Find live keys matching the pattern.
- * @par Complexity
- * O(N) over keys for bounded matching cost. Regex matching can add work.
+ * Find live keys matching the pattern.
+ *
+ * Complexity: O(N) over keys for bounded matching cost. Regex matching can add work.
  */
 class KeysHandler {
 public:
@@ -190,9 +190,9 @@ struct ExpireCommand {
 };
 
 /**
- * @brief Set a key expiration, or delete the key for a zero timeout.
- * @par Complexity
- * O(1) to set the timeout. Deletion also destroys the stored value.
+ * Set a key expiration, or delete the key for a zero timeout.
+ *
+ * Complexity: O(1) to set the timeout. Deletion also destroys the stored value.
  */
 class ExpireHandler {
 public:
@@ -211,9 +211,9 @@ struct TtlQuery {
 };
 
 /**
- * @brief Report the remaining lifetime in seconds.
- * @par Complexity
- * O(1).
+ * Report the remaining lifetime in seconds.
+ *
+ * Complexity: O(1).
  */
 class TtlHandler {
 public:
@@ -232,9 +232,9 @@ struct MemoryUsageQuery {
 };
 
 /**
- * @brief Estimate the memory used by a key and its value.
- * @par Complexity
- * O(N) over the value elements. Valkey can sample collections.
+ * Estimate the memory used by a key and its value.
+ *
+ * Complexity: O(N) over the value elements. Valkey can sample collections.
  */
 class MemoryUsageHandler {
 public:
@@ -253,9 +253,9 @@ struct ConfigSetCommand {
 };
 
 /**
- * @brief Set the database memory limit.
- * @par Complexity
- * O(1) after parsing the value.
+ * Set the database memory limit.
+ *
+ * Complexity: O(1) after parsing the value.
  */
 class ConfigSetHandler {
 public:
@@ -273,9 +273,9 @@ struct ConfigGetQuery {
 };
 
 /**
- * @brief Read the database memory limit.
- * @par Complexity
- * O(1).
+ * Read the database memory limit.
+ *
+ * Complexity: O(1).
  */
 class ConfigGetHandler {
 public:

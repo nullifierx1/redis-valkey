@@ -43,9 +43,9 @@ struct LIndexQuery {
 };
 
 /**
- * @brief Return the list element at the given index.
- * @par Complexity
- * O(1) deque indexing, plus copying the element.
+ * Return the list element at the given index.
+ *
+ * Complexity: O(1) deque indexing, plus copying the element.
  */
 class LIndexHandler {
 public:
@@ -66,9 +66,9 @@ struct LSetCommand {
 };
 
 /**
- * @brief Replace the list element at the given index.
- * @par Complexity
- * O(1) deque indexing, plus copying the replacement.
+ * Replace the list element at the given index.
+ *
+ * Complexity: O(1) deque indexing, plus copying the replacement.
  * A configured memory limit can also require a scan of stored data.
  */
 class LSetHandler {
@@ -89,9 +89,9 @@ struct LPopCommand {
 };
 
 /**
- * @brief Remove and return elements from the head of the list.
- * @par Complexity
- * O(N), where N is the number of elements removed.
+ * Remove and return elements from the head of the list.
+ *
+ * Complexity: O(N), where N is the number of elements removed.
  */
 class LPopHandler {
 public:
@@ -111,9 +111,9 @@ struct RPopCommand {
 };
 
 /**
- * @brief Remove and return elements from the tail of the list.
- * @par Complexity
- * O(N), where N is the number of elements removed.
+ * Remove and return elements from the tail of the list.
+ *
+ * Complexity: O(N), where N is the number of elements removed.
  */
 class RPopHandler {
 public:
@@ -135,9 +135,9 @@ struct LInsertCommand {
 };
 
 /**
- * @brief Insert a value before or after a pivot.
- * @par Complexity
- * O(N), where N is the list length.
+ * Insert a value before or after a pivot.
+ *
+ * Complexity: O(N), where N is the list length.
  * A configured memory limit can also require a scan of stored data.
  */
 class LInsertHandler {
@@ -159,9 +159,9 @@ struct LRangeQuery {
 };
 
 /**
- * @brief Return an inclusive range of list elements.
- * @par Complexity
- * O(N), where N is the number of elements returned. The deque supports direct indexing.
+ * Return an inclusive range of list elements.
+ *
+ * Complexity: O(N), where N is the number of elements returned. The deque supports direct indexing.
  */
 class LRangeHandler {
 public:

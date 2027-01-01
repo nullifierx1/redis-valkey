@@ -9,9 +9,9 @@
 #include <type_traits>
 
 /**
- * @brief Insert elements at the head or tail of a list.
- * @par Complexity
- * O(N + M) for N existing elements and M new elements. Valkey only traverses the new elements.
+ * Insert elements at the head or tail of a list.
+ *
+ * Complexity: O(N + M) for N existing elements and M new elements. Valkey only traverses the new elements.
  * A configured memory limit can also require a scan of stored data.
  */
 template <typename Command>
@@ -34,9 +34,9 @@ using LPushHandler = ListPushHandler<LPushCommand>;
 using RPushHandler = ListPushHandler<RPushCommand>;
 
 /**
- * @brief Return the number of elements in the list.
- * @par Complexity
- * O(1).
+ * Return the number of elements in the list.
+ *
+ * Complexity: O(1).
  */
 class LLenHandler {
 public:

@@ -10,9 +10,9 @@ struct SAddCommand {
 };
 
 /**
- * @brief Add members and return how many were new.
- * @par Complexity
- * Logarithmic per insertion in the size of the set.
+ * Add members and return how many were new.
+ *
+ * Complexity: Logarithmic per insertion in the size of the set.
  * A configured memory limit can also require a scan of stored data.
  */
 class SAddHandler {
@@ -32,9 +32,9 @@ struct SMembersQuery {
 };
 
 /**
- * @brief Return all members of the set.
- * @par Complexity
- * O(N), where N is the set size.
+ * Return all members of the set.
+ *
+ * Complexity: O(N), where N is the set size.
  */
 class SMembersHandler {
 public:
@@ -53,9 +53,9 @@ struct SCardQuery {
 };
 
 /**
- * @brief Return the number of members in the set.
- * @par Complexity
- * O(1).
+ * Return the number of members in the set.
+ *
+ * Complexity: O(1).
  */
 class SCardHandler {
 public:
@@ -75,9 +75,9 @@ struct SIsMemberQuery {
 };
 
 /**
- * @brief Check whether the set contains a member.
- * @par Complexity
- * O(log N), where N is the set size. The backing set is ordered.
+ * Check whether the set contains a member.
+ *
+ * Complexity: O(log N), where N is the set size. The backing set is ordered.
  */
 class SIsMemberHandler {
 public:
@@ -97,9 +97,9 @@ struct SRemCommand {
 };
 
 /**
- * @brief Remove the given members from the set.
- * @par Complexity
- * Logarithmic per requested member in the size of the set.
+ * Remove the given members from the set.
+ *
+ * Complexity: Logarithmic per requested member in the size of the set.
  */
 class SRemHandler {
 public:
@@ -120,9 +120,9 @@ struct SMoveCommand {
 };
 
 /**
- * @brief Move a member from one set to another.
- * @par Complexity
- * Logarithmic in the sizes of the two sets.
+ * Move a member from one set to another.
+ *
+ * Complexity: Logarithmic in the sizes of the two sets.
  * A configured memory limit can also require a scan of stored data.
  */
 class SMoveHandler {
@@ -143,9 +143,9 @@ struct SDiffQuery {
 };
 
 /**
- * @brief Return the first set minus the remaining sets.
- * @par Complexity
- * Each subtraction scans the two inputs and builds a new ordered set.
+ * Return the first set minus the remaining sets.
+ *
+ * Complexity: Each subtraction scans the two inputs and builds a new ordered set.
  */
 class SDiffHandler {
 public:
@@ -164,9 +164,9 @@ struct SUnionQuery {
 };
 
 /**
- * @brief Return the union of the input sets.
- * @par Complexity
- * O(N log N), where N is the total number of input members.
+ * Return the union of the input sets.
+ *
+ * Complexity: O(N log N), where N is the total number of input members.
  */
 class SUnionHandler {
 public:
@@ -186,9 +186,9 @@ struct SInterQuery {
 };
 
 /**
- * @brief Return the members shared by all input sets.
- * @par Complexity
- * Each intersection scans the two inputs and builds a new ordered set.
+ * Return the members shared by all input sets.
+ *
+ * Complexity: Each intersection scans the two inputs and builds a new ordered set.
  */
 class SInterHandler {
 public:
